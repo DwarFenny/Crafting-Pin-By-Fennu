@@ -1,0 +1,1352 @@
+local UPDATE_INTERVAL = 500
+local MAX_ROWS = 6
+local PIN_COLOR = GetARGB(90, 255, 165, 35)
+local layout = {
+	scale = 0.65,
+	width = 310,
+	x = 14,
+	y = 340,
+	font_family = 1,
+	font_size = 1,
+	background_opacity = 210,
+	wd_compatibility = false,
+	promin_font_family = 0,
+	promin_font_size = 1,
+}
+local keybinds = {
+	pin = DIK_keys.DIK_BACKSLASH,
+	pin_modifier = 3,
+	toggle_hud = DIK_keys.DIK_EQUALS,
+	toggle_hud_modifier = 3,
+	promin_previous = DIK_keys.DIK_PRIOR,
+	promin_previous_modifier = 0,
+	promin_next = DIK_keys.DIK_NEXT,
+	promin_next_modifier = 0,
+	promin_remove = DIK_keys.DIK_DELETE,
+	promin_remove_modifier = 0,
+	promin_cancel = DIK_keys.DIK_ESCAPE,
+	promin_cancel_modifier = 0,
+}
+local font_families = {
+	{
+		GetFontLetterica16Russian,
+		GetFontLetterica18Russian,
+		GetFontLetterica25Russian,
+		GetFontLetterica25Russian,
+		GetFontLetterica25Russian,
+	},
+	{
+		GetFontSmall,
+		GetFontMedium,
+		GetFontDI,
+		GetFontGraffiti32Russian,
+		GetFontLetterica25Russian,
+	},
+	{
+		GetFontLetterica16Russian,
+		GetFontGraffiti19Russian,
+		GetFontGraffiti22Russian,
+		GetFontGraffiti32Russian,
+		GetFontLetterica25Russian,
+	},
+}
+local promin_font_families = {"jetbrains_mono", "face_text"}
+
+local pin_state
+local pin_states = {}
+local selected_pin_index = 1
+local highlight_sections = {}
+local hud
+local pin_visible = true
+local PROMIN_PIN_PAGE = "fennu_crafting_pins"
+local PROMIN_FALLBACK_PAGE = "health"
+local MAX_WD_PINS = 17
+local MAX_WD_DETAILS = 16
+local PROMIN_KEYBIND_MIGRATION = "fennu_crafting_pin/promin_keybinds_migrated"
+local delete_mode = false
+local promin_page
+local promin_hooks_installed = false
+local promin_keys_expanded = false
+local refresh_promin_page
+local select_pin
+
+local function translate(id)
+	return game.translate_string(id)
+end
+
+local function key_down(key)
+	return (key_state(key) or 0) ~= 0
+end
+
+local function has_wearable_devices()
+	return d_promin
+		and type(d_promin.get_available_pages) == "function"
+		and type(d_promin.set_page) == "function"
+		and type(d_promin.get_page) == "function"
+		and type(d_promin.is_reading) == "function"
+		and d_promin_ui
+		and type(d_promin_ui.get_ui) == "function"
+		and d_promin_chrome_ui
+		and type(d_promin_chrome_ui.new_kit) == "function"
+		and type(d_promin_ui.set_page) == "function"
+		and type(d_promin_ui.repaint) == "function"
+		and type(d_promin_ui.on_wheel) == "function"
+		and type(d_promin_ui.on_page_key) == "function"
+		and d_promin_config
+		and type(d_promin_config.get_px) == "function"
+		and wd_screen
+		and type(wd_screen.set_shown) == "function"
+end
+
+local function is_wd_compatibility_enabled()
+	return layout.wd_compatibility and has_wearable_devices()
+end
+
+local function is_promin_open()
+	return has_wearable_devices() and d_promin.is_reading()
+end
+
+local function migrate_promin_keybinds()
+	if not ui_mcm or not axr_main or not axr_main.config then
+		return
+	end
+	if axr_main.config:r_value("mcm", PROMIN_KEYBIND_MIGRATION, 1) then
+		return
+	end
+
+	if ui_mcm.get("fennu_crafting_pin/promin_previous_key") == DIK_keys.DIK_UP then
+		ui_mcm.set("fennu_crafting_pin/promin_previous_key", DIK_keys.DIK_PRIOR)
+	end
+	if ui_mcm.get("fennu_crafting_pin/promin_next_key") == DIK_keys.DIK_DOWN then
+		ui_mcm.set("fennu_crafting_pin/promin_next_key", DIK_keys.DIK_NEXT)
+	end
+	ui_mcm.set(PROMIN_KEYBIND_MIGRATION, true)
+end
+
+local function sync_active_pin()
+	if selected_pin_index < 1 or selected_pin_index > #pin_states then
+		selected_pin_index = math.max(1, math.min(selected_pin_index, #pin_states))
+	end
+	pin_state = pin_states[selected_pin_index]
+end
+
+local function load_layout_settings()
+	if ui_mcm then
+		migrate_promin_keybinds()
+		layout.scale = tonumber(ui_mcm.get("fennu_crafting_pin/scale")) or layout.scale
+		layout.width = tonumber(ui_mcm.get("fennu_crafting_pin/width")) or layout.width
+		layout.x = tonumber(ui_mcm.get("fennu_crafting_pin/x")) or layout.x
+		layout.y = tonumber(ui_mcm.get("fennu_crafting_pin/y")) or layout.y
+		layout.font_family = tonumber(ui_mcm.get("fennu_crafting_pin/font_family")) or layout.font_family
+		layout.font_size = tonumber(ui_mcm.get("fennu_crafting_pin/font_size")) or layout.font_size
+		layout.background_opacity = tonumber(ui_mcm.get("fennu_crafting_pin/background_opacity")) or layout.background_opacity
+		layout.wd_compatibility = ui_mcm.get("fennu_crafting_pin/wd_compatibility") == true
+		layout.promin_font_family = tonumber(ui_mcm.get("fennu_crafting_pin/promin_font_family")) or layout.promin_font_family
+		layout.promin_font_size = tonumber(ui_mcm.get("fennu_crafting_pin/promin_font_size")) or layout.promin_font_size
+		keybinds.pin = ui_mcm.get("fennu_crafting_pin/pin_key") or keybinds.pin
+		keybinds.pin_modifier = ui_mcm.get("fennu_crafting_pin/pin_modifier") or keybinds.pin_modifier
+		keybinds.toggle_hud = ui_mcm.get("fennu_crafting_pin/hide_ui_key") or keybinds.toggle_hud
+		keybinds.toggle_hud_modifier = ui_mcm.get("fennu_crafting_pin/hide_ui_modifier") or keybinds.toggle_hud_modifier
+		keybinds.promin_previous = ui_mcm.get("fennu_crafting_pin/promin_previous_key") or keybinds.promin_previous
+		keybinds.promin_previous_modifier = ui_mcm.get("fennu_crafting_pin/promin_previous_modifier")
+			or keybinds.promin_previous_modifier
+		keybinds.promin_next = ui_mcm.get("fennu_crafting_pin/promin_next_key") or keybinds.promin_next
+		keybinds.promin_next_modifier = ui_mcm.get("fennu_crafting_pin/promin_next_modifier")
+			or keybinds.promin_next_modifier
+		keybinds.promin_remove = ui_mcm.get("fennu_crafting_pin/promin_remove_key") or keybinds.promin_remove
+		keybinds.promin_remove_modifier = ui_mcm.get("fennu_crafting_pin/promin_remove_modifier")
+			or keybinds.promin_remove_modifier
+		keybinds.promin_cancel = ui_mcm.get("fennu_crafting_pin/promin_cancel_key") or keybinds.promin_cancel
+		keybinds.promin_cancel_modifier = ui_mcm.get("fennu_crafting_pin/promin_cancel_modifier")
+			or keybinds.promin_cancel_modifier
+	end
+
+	layout.scale = math.max(0.5, math.min(1.5, layout.scale))
+	layout.width = math.max(310, math.min(650, layout.width))
+	layout.font_family = math.max(0, math.min(#font_families - 1, math.floor(layout.font_family)))
+	layout.font_size = math.max(1, math.min(5, math.floor(layout.font_size)))
+	layout.promin_font_family = math.max(
+		0,
+		math.min(#promin_font_families - 1, math.floor(layout.promin_font_family))
+	)
+	layout.promin_font_size = math.max(0.75, math.min(1.5, layout.promin_font_size))
+	layout.background_opacity = math.max(0, math.min(255, math.floor(layout.background_opacity)))
+	layout.x = math.max(0, math.min(1024 - layout.width * layout.scale, layout.x))
+	layout.y = math.max(0, math.min(768 - 310 * layout.scale, layout.y))
+	sync_active_pin()
+end
+
+local function modifiers_match(modifier)
+	local shift = key_down(DIK_keys.DIK_LSHIFT) or key_down(DIK_keys.DIK_RSHIFT)
+	local control = key_down(DIK_keys.DIK_LCONTROL) or key_down(DIK_keys.DIK_RCONTROL)
+	local alt = key_down(DIK_keys.DIK_LMENU) or key_down(DIK_keys.DIK_RMENU)
+
+	if modifier == 1 then
+		return shift and not control and not alt
+	elseif modifier == 2 then
+		return control and not shift and not alt
+	elseif modifier == 3 then
+		return alt and not shift and not control
+	end
+	return not shift and not control and not alt
+end
+
+local function is_repairable(obj)
+	return obj and (IsWeapon(obj) or IsOutfit(obj) or IsHeadgear(obj))
+end
+
+local function configured_repair_parts(obj)
+	if not is_repairable(obj) then
+		return nil
+	end
+
+	local section = obj:section()
+	section = ini_sys:r_string_ex(section, "parent_section") or section
+	return itms_manager.ini_parts and itms_manager.ini_parts:r_string_ex("con_parts_list", section)
+end
+
+local function item_name(section)
+	return ui_item.get_sec_name(section) or section or ""
+end
+
+local function green_condition_threshold()
+	local part_dots = z_item_icon_info and z_item_icon_info.settings and z_item_icon_info.settings.part_dots
+	return tonumber(part_dots and part_dots.wpo_green) or 80
+end
+
+local function repair_parts(obj)
+	local configured = configured_repair_parts(obj)
+	if not configured then
+		return {}
+	end
+
+	local parts = str_explode(configured, ",")
+	local conditions = item_parts.get_parts_con(obj, nil, true) or {}
+	local result = {}
+	local part_indices = {}
+	local green_threshold = green_condition_threshold()
+
+	for _, part_section in ipairs(parts) do
+		local condition = conditions[part_section]
+		local missing = condition == -1
+		local damaged = condition and condition >= 0 and condition < green_threshold
+		if part_section ~= "na" and (missing or damaged) then
+			local existing_index = part_indices[part_section]
+			if existing_index then
+				local existing = result[existing_index]
+				existing.amount = existing.amount + 1
+				if missing then
+					existing.missing = true
+					existing.condition = nil
+				elseif not existing.missing then
+					existing.condition = math.min(existing.condition, math.ceil(condition))
+				end
+			else
+				result[#result + 1] = {
+					section = part_section,
+					amount = 1,
+					missing = missing,
+					condition = not missing and math.ceil(condition) or nil,
+				}
+				part_indices[part_section] = #result
+			end
+		end
+	end
+
+	return result
+end
+
+local function collect_counts(requirements)
+	local counts = {}
+
+	for _, requirement in ipairs(requirements or {}) do
+		local section = requirement.section
+		if section then
+			local count = counts[section]
+			if not count then
+				local ammo_size = IsItem("ammo", section)
+				count = {
+					found = 0,
+					required = 0,
+					ammo = ammo_size and true or false,
+					unit_size = tonumber(ammo_size) or 1,
+				}
+				counts[section] = count
+			end
+			count.required = count.required + (requirement.amount or 1) * count.unit_size
+		end
+	end
+
+	if not db.actor then
+		return counts
+	end
+
+	local belt_ids = {}
+	db.actor:iterate_belt(function(_, obj)
+		belt_ids[obj:id()] = true
+	end)
+
+	db.actor:iterate_inventory(function(_, obj)
+		local count = counts[obj:section()]
+		if count and not belt_ids[obj:id()] then
+			if count.ammo then
+				count.found = count.found + obj:ammo_get_count()
+			elseif IsItem("multiuse", nil, obj) then
+				count.found = count.found + obj:get_remaining_uses()
+			else
+				count.found = count.found + 1
+			end
+		end
+	end)
+
+	return counts
+end
+
+local function rebuild_highlights(requirements, counts)
+	highlight_sections = {}
+	for _, requirement in ipairs(requirements or {}) do
+		local count = counts[requirement.section]
+		if count and count.found < count.required then
+			highlight_sections[requirement.section] = true
+		end
+	end
+end
+
+local function requirements_for(state)
+	if not state then
+		return {}
+	end
+
+	if state.kind == "weapon" then
+		local obj = state.object_id and level.object_by_id(state.object_id)
+		if obj then
+			state.items = repair_parts(obj)
+		end
+	end
+
+	return state.items or {}
+end
+
+local function current_requirements()
+	return requirements_for(pin_state)
+end
+
+local function refresh_highlights()
+	local requirements = {}
+	local requirements_by_section = {}
+	local states = is_wd_compatibility_enabled() and pin_states or {pin_state}
+	for _, state in ipairs(states) do
+		for _, requirement in ipairs(requirements_for(state)) do
+			local existing = requirements_by_section[requirement.section]
+			if existing then
+				existing.amount = existing.amount + (requirement.amount or 1)
+			else
+				local combined = {
+					section = requirement.section,
+					amount = requirement.amount or 1,
+				}
+				requirements[#requirements + 1] = combined
+				requirements_by_section[combined.section] = combined
+			end
+		end
+	end
+	rebuild_highlights(requirements, collect_counts(requirements))
+end
+
+local function persistent_highlight(cell)
+	if cell.container and cell.container.ID == "actor_bag" and highlight_sections[cell.section] then
+		return PIN_COLOR
+	end
+end
+
+local function clear_pin()
+	delete_mode = false
+	if is_wd_compatibility_enabled() and #pin_states > 1 then
+		table.remove(pin_states, selected_pin_index)
+		selected_pin_index = math.min(selected_pin_index, #pin_states)
+	else
+		pin_states = {}
+		selected_pin_index = 1
+	end
+	sync_active_pin()
+	refresh_highlights()
+	if hud then
+		hud:Update(true)
+	end
+	if refresh_promin_page then
+		refresh_promin_page()
+	end
+end
+
+local function same_pin(left, right)
+	if not left or not right or left.kind ~= right.kind then
+		return false
+	end
+	if left.kind == "weapon" then
+		return left.object_id == right.object_id
+	end
+	return left.category == right.category and left.index == right.index
+end
+
+local function add_or_toggle_pin(new_pin)
+	local existing_index
+	for index, existing in ipairs(pin_states) do
+		if same_pin(existing, new_pin) then
+			existing_index = index
+			break
+		end
+	end
+
+	if existing_index then
+		selected_pin_index = existing_index
+		clear_pin()
+	elseif is_wd_compatibility_enabled() then
+		if #pin_states >= MAX_WD_PINS then
+			news_manager.send_tip(db.actor, translate("st_fennu_pin_limit"), nil, "swiss_knife", 4000)
+			return false
+		end
+		pin_states[#pin_states + 1] = new_pin
+		selected_pin_index = #pin_states
+	else
+		pin_states = {new_pin}
+		selected_pin_index = 1
+	end
+
+	sync_active_pin()
+	refresh_highlights()
+	if hud then
+		hud:Update(true)
+	end
+	if refresh_promin_page then
+		refresh_promin_page()
+	end
+	return true
+end
+
+local function pin_recipe(item, category, index)
+	local items = {}
+	local item_indices = {}
+	for i = 1, 4 do
+		if item[i] then
+			local section = item[i][1]
+			local existing_index = item_indices[section]
+			if existing_index then
+				items[existing_index].amount = items[existing_index].amount + item[i][2]
+			else
+				items[#items + 1] = {
+					section = section,
+					amount = item[i][2],
+				}
+				item_indices[section] = #items
+			end
+		end
+	end
+
+	add_or_toggle_pin({
+		kind = "craft",
+		section = item.sec,
+		category = category,
+		index = index,
+		items = items,
+	})
+end
+
+local function menu_text(obj)
+	for _, state in ipairs(pin_states) do
+		if state.kind == "weapon" and state.object_id == obj:id() then
+			return "st_fennu_unpin_weapon"
+		end
+	end
+	return "st_fennu_pin_weapon"
+end
+
+local function menu_precondition(obj, bag, mode)
+	if mode ~= "inventory"
+		or (bag ~= "actor_bag" and bag ~= "actor_equ")
+		or not is_repairable(obj) then
+		return false
+	end
+
+	return configured_repair_parts(obj) ~= nil
+end
+
+local function pin_repair_item(obj)
+	if not configured_repair_parts(obj) then
+		return false
+	end
+
+	local items = repair_parts(obj)
+
+	return add_or_toggle_pin({
+		kind = "weapon",
+		object_id = obj:id(),
+		section = obj:section(),
+		items = items,
+	})
+end
+
+local function menu_action(obj)
+	pin_repair_item(obj)
+end
+
+local function new_promin_page()
+	local px = d_promin_config.get_px()
+	local wnd = d_promin_ui.get_ui()
+	local font_scale = layout.promin_font_size
+	local base_style = d_promin_config.PANEL_STYLE
+	local style = d_promin_config.new_panel_style({
+		border_w = base_style.border_w * font_scale,
+		text_h = base_style.text_h * font_scale,
+		pad = base_style.pad * font_scale,
+		gap = base_style.gap * font_scale,
+		row_h = base_style.row_h * font_scale,
+	})
+	local palette = d_promin_config.PANEL_RGB
+	palette.fennu_active_bg = { 100, 175, 95, 34 }
+	palette.fennu_delete_bg = { 210, 140, 75, 28 }
+	palette.fennu_delete_selected_bg = { 225, 150, 80, 52 }
+	palette.fennu_delete_text = { 210, 150, 90, 220 }
+	palette.fennu_delete_selected_text = { 235, 175, 105, 240 }
+	palette.fennu_title_cover = { 3, 7, 6, 255 }
+	local font_name = promin_font_families[layout.promin_font_family + 1]
+	local kit = d_promin_chrome_ui.new_kit(wnd, style, font_name)
+	if not kit then
+		return nil
+	end
+
+	local page = {
+		kit = kit,
+		visible = false,
+		last_refresh = 0,
+		attached_widgets = {},
+	}
+	local function track_widget(widget)
+		page.attached_widgets[#page.attached_widgets + 1] = widget
+	end
+	local function new_fill(role)
+		local fill = kit.new_fill(role)
+		track_widget(fill.widget)
+		return fill
+	end
+	local function new_text(options)
+		local text = kit.new_text(options)
+		track_widget(text.holder)
+		return text
+	end
+
+	local area = { x = 60, y = 70, w = 980, h = 472 }
+	local row_pitch = 18 * font_scale
+	local content_offset = 82 * font_scale
+	local content_top = area.y + content_offset
+	local max_display_rows = math.max(1, math.floor((area.h - content_offset - 12) / row_pitch))
+	local text_width = px.w(area.w - 40)
+	local text_height = px.h(row_pitch)
+	local title_height = px.h(24 * font_scale)
+	local status_height = px.h(18 * font_scale)
+
+	page.background = new_fill("surface")
+	px.place(page.background.widget, area.x, area.y, area.w, area.h)
+	page.tab_title_cover = new_fill("fennu_title_cover")
+	px.place(page.tab_title_cover.widget, 118, 28, 350, 38)
+	page.tab_title = new_text({
+		chars = 32,
+		width = px.w(300),
+		height = px.h(29),
+	})
+	page.tab_title.place(px.x(164), px.y(35))
+	page.title = new_text({ chars = 160, width = px.w(area.w - 32), height = title_height })
+	page.status = new_text({ chars = 160, width = px.w(area.w - 32), height = status_height })
+	page.hint = new_text({ chars = 160, width = px.w(area.w - 32), height = status_height })
+	page.pin_fills = {}
+	page.pin_marks = {}
+	for index = 1, MAX_WD_PINS do
+		page.pin_fills[index] = new_fill("fennu_active_bg")
+		page.pin_marks[index] = new_fill("primary")
+	end
+	page.lines = {}
+	for index = 1, max_display_rows do
+		page.lines[index] = new_text({
+			chars = kit.get_max_chars(text_width, text_height),
+			width = text_width,
+			height = text_height,
+		})
+	end
+
+	local function hide_content()
+		wd_screen.set_shown(page.background, false)
+		wd_screen.set_shown(page.tab_title_cover, false)
+		page.tab_title.set_visible(false)
+		page.title.set_visible(false)
+		page.status.set_visible(false)
+		page.hint.set_visible(false)
+		for _, fill in ipairs(page.pin_fills) do
+			wd_screen.set_shown(fill, false)
+		end
+		for _, mark in ipairs(page.pin_marks) do
+			wd_screen.set_shown(mark, false)
+		end
+		for _, line in ipairs(page.lines) do
+			line.set_visible(false)
+		end
+	end
+
+	function page.set_visible(visible)
+		if page.visible == visible then
+			return
+		end
+		page.visible = visible
+		if not visible then
+			hide_content()
+		else
+			refresh_promin_page()
+		end
+	end
+
+	function page.destroy()
+		hide_content()
+		page.visible = false
+		for _, widget in ipairs(page.attached_widgets) do
+			wnd:DetachChild(widget)
+		end
+	end
+
+	function page.repaint()
+		kit.repaint()
+		if page.visible then
+			page.last_refresh = 0
+			refresh_promin_page()
+		end
+	end
+
+	function page.update()
+		if page.visible and time_global() >= page.last_refresh then
+			refresh_promin_page()
+		end
+	end
+
+	function page.draw()
+		if not page.visible then
+			return
+		end
+		wd_screen.set_shown(page.background, true)
+		wd_screen.set_shown(page.tab_title_cover, true)
+		page.tab_title.show(
+			kit.fit(translate("st_fennu_wd_tab_title"), px.w(300), px.h(29)),
+			"primary"
+		)
+		for _, mark in ipairs(page.pin_marks) do
+			wd_screen.set_shown(mark, false)
+		end
+		for _, fill in ipairs(page.pin_fills) do
+			wd_screen.set_shown(fill, false)
+		end
+		for _, line in ipairs(page.lines) do
+			line.set_visible(false)
+		end
+		if not pin_visible then
+			page.title.set_visible(false)
+			page.status.set_visible(false)
+			page.hint.place(px.x(area.x + 16), px.y(area.y + 28 * font_scale))
+			page.hint.show(
+				kit.fit(translate("st_fennu_wd_hidden"), px.w(area.w - 32), status_height),
+				"secondary"
+			)
+			return
+		end
+
+		local active = pin_states[selected_pin_index]
+		if not active then
+			page.title.set_visible(false)
+			page.status.set_visible(false)
+			page.hint.place(px.x(area.x + 16), px.y(area.y + 28 * font_scale))
+			page.hint.show(
+				kit.fit(translate("st_fennu_wd_empty"), px.w(area.w - 32), status_height),
+				"secondary"
+			)
+			return
+		end
+
+		local chunks = {}
+		local combined_requirements = {}
+		local used_rows = 0
+		for offset = 0, #pin_states - 1 do
+			local pin_index = ((selected_pin_index - 1 + offset) % #pin_states) + 1
+			local state = pin_states[pin_index]
+			local requirements = requirements_for(state)
+			local detail_count = math.min(#requirements, MAX_WD_DETAILS)
+			local overflow = #requirements > MAX_WD_DETAILS
+			if overflow then
+				detail_count = MAX_WD_DETAILS - 1
+			end
+			local chunk_rows = 1 + detail_count + (overflow and 1 or 0)
+			local gap_rows = #chunks > 0 and 1 or 0
+			local available_rows = #page.lines - used_rows - gap_rows
+			if chunk_rows > available_rows then
+				if #chunks > 0 then
+					break
+				end
+				detail_count = math.min(detail_count, math.max(0, available_rows - 1))
+				overflow = #requirements > detail_count and available_rows > 1
+				if overflow then
+					detail_count = math.min(detail_count, available_rows - 2)
+				end
+				chunk_rows = 1 + detail_count + (overflow and 1 or 0)
+			end
+
+			used_rows = used_rows + gap_rows + chunk_rows
+			chunks[#chunks + 1] = {
+				index = pin_index,
+				state = state,
+				requirements = requirements,
+				detail_count = detail_count,
+				overflow = overflow,
+				rows = chunk_rows,
+			}
+			for _, requirement in ipairs(requirements) do
+				combined_requirements[#combined_requirements + 1] = requirement
+			end
+		end
+
+		local counts = collect_counts(combined_requirements)
+		page.title.place(px.x(area.x + 16), px.y(area.y + 10 * font_scale))
+		page.title.show(
+			kit.fit(
+				translate("st_fennu_wd_promin_title")
+					.. string.format(
+						"  %d/%d  %s",
+						selected_pin_index,
+						#pin_states,
+						item_name(active.section)
+					),
+				px.w(area.w - 32),
+					title_height
+			),
+			"primary"
+		)
+		page.status.place(px.x(area.x + 16), px.y(area.y + 38 * font_scale))
+		page.status.show(
+			string.format(translate("st_fennu_wd_visible"), #chunks, #pin_states),
+			"secondary"
+		)
+		page.hint.place(px.x(area.x + 16), px.y(area.y + 59 * font_scale))
+		page.hint.show(
+			kit.fit(
+				translate(delete_mode and "st_fennu_wd_delete_hint" or "st_fennu_wd_promin_hint"),
+				px.w(area.w - 32),
+				status_height
+			),
+			"secondary"
+		)
+
+		local line_index = 1
+		for chunk_index, chunk in ipairs(chunks) do
+			if chunk_index > 1 then
+				line_index = line_index + 1
+			end
+			local selected = chunk.index == selected_pin_index
+			local fill = page.pin_fills[chunk_index]
+			local mark = page.pin_marks[chunk_index]
+			if delete_mode or selected then
+				local fill_role = delete_mode
+					and (selected and "fennu_delete_selected_bg" or "fennu_delete_bg")
+					or "fennu_active_bg"
+				kit.set_role(fill, fill_role)
+				px.place(
+					fill.widget,
+					area.x + 14,
+					content_top + (line_index - 1) * row_pitch,
+					area.w - 28,
+					chunk.rows * row_pitch - 2
+				)
+				wd_screen.set_shown(fill, true)
+			end
+			if delete_mode or selected then
+				kit.set_role(
+					mark,
+					delete_mode
+						and (selected and "fennu_delete_selected_bg" or "fennu_delete_bg")
+						or "primary"
+				)
+				px.place(
+					mark.widget,
+					area.x + 8,
+					content_top + (line_index - 1) * row_pitch,
+					delete_mode and selected and 8 or 4,
+					chunk.rows * row_pitch - 2
+				)
+				wd_screen.set_shown(mark, true)
+			end
+
+			local kind_name = translate(
+				chunk.state.kind == "weapon" and "st_fennu_pin_repair_title" or "st_fennu_pin_craft_title"
+			)
+			local prefix
+			local header_role
+			if delete_mode then
+				prefix = selected and "[DEL] > " or "[DEL]   "
+				header_role = selected and "fennu_delete_selected_text" or "fennu_delete_text"
+			else
+				prefix = selected and "> " or "  "
+				header_role = selected and "primary" or "secondary"
+			end
+			local header = string.format(
+				"%s%d/%d  %s: %s",
+				prefix,
+				chunk.index,
+				#pin_states,
+				kind_name,
+				item_name(chunk.state.section)
+			)
+			local header_line = page.lines[line_index]
+			header_line.place(px.x(area.x + 20), px.y(content_top + (line_index - 1) * row_pitch))
+			header_line.show(kit.fit(header, text_width, text_height), header_role)
+			line_index = line_index + 1
+
+			for requirement_index = 1, chunk.detail_count do
+				local requirement = chunk.requirements[requirement_index]
+				local count = counts[requirement.section]
+				local found = count and count.found or 0
+				local needed = (requirement.amount or 1) * (count and count.unit_size or 1)
+				local available = found >= needed
+				local prefix
+				local role
+				if chunk.state.kind == "weapon" then
+					if requirement.missing then
+						prefix = "[" .. translate("st_fennu_pin_missing") .. "] "
+					else
+						prefix = "[" .. translate("st_fennu_pin_worn") .. " "
+							.. tostring(requirement.condition) .. "%] "
+					end
+					role = available and "primary" or "warn"
+				else
+					prefix = available and "[OK] " or "[ ] "
+					role = available and "primary" or "warn"
+				end
+				local line = "  " .. prefix .. item_name(requirement.section) .. "  "
+					.. tostring(found) .. "/" .. tostring(needed)
+				local detail_line = page.lines[line_index]
+				detail_line.place(px.x(area.x + 20), px.y(content_top + (line_index - 1) * row_pitch))
+				detail_line.show(kit.fit(line, text_width, text_height), role)
+				line_index = line_index + 1
+			end
+
+			if chunk.overflow then
+				local more_line = page.lines[line_index]
+				more_line.place(px.x(area.x + 20), px.y(content_top + (line_index - 1) * row_pitch))
+				more_line.show(
+					string.format(
+						translate("st_fennu_wd_more"),
+						#chunk.requirements - chunk.detail_count
+					),
+					"secondary"
+				)
+				line_index = line_index + 1
+			end
+		end
+	end
+
+	return page
+end
+
+refresh_promin_page = function()
+	if not is_wd_compatibility_enabled() then
+		return
+	end
+	if not promin_page then
+		promin_page = new_promin_page()
+	end
+	if promin_page then
+		promin_page.last_refresh = time_global() + UPDATE_INTERVAL
+		promin_page.draw()
+	end
+end
+
+local function install_promin_hooks()
+	if promin_hooks_installed or not has_wearable_devices() then
+		return
+	end
+
+	if not promin_keys_expanded then
+		d_promin_chrome_ui.MAX_KEYS = math.max(tonumber(d_promin_chrome_ui.MAX_KEYS) or 3, 4)
+		for _, layout_config in pairs(d_promin_chrome_ui.LAYOUTS or {}) do
+			if layout_config.keys then
+				layout_config.keys.w = layout_config.keys.w * 0.8
+				layout_config.keys.gap = layout_config.keys.gap * 0.5
+			end
+		end
+		promin_keys_expanded = true
+	end
+
+	local get_available_pages = d_promin.get_available_pages
+	d_promin.get_available_pages = function()
+		local pages = get_available_pages()
+		if is_wd_compatibility_enabled() then
+			for _, page_id in ipairs(pages) do
+				if page_id == PROMIN_PIN_PAGE then
+					return pages
+				end
+			end
+			pages[#pages + 1] = PROMIN_PIN_PAGE
+		end
+		return pages
+	end
+
+	local set_page = d_promin_ui.set_page
+	d_promin_ui.set_page = function(page_id)
+		if promin_page then
+			promin_page.set_visible(page_id == PROMIN_PIN_PAGE and is_wd_compatibility_enabled())
+		end
+		if page_id == PROMIN_PIN_PAGE and is_wd_compatibility_enabled() then
+			set_page(PROMIN_FALLBACK_PAGE)
+			if not promin_page then
+				promin_page = new_promin_page()
+			end
+			if promin_page then
+				promin_page.set_visible(true)
+			end
+			return
+		end
+		return set_page(page_id)
+	end
+
+	local repaint = d_promin_ui.repaint
+	d_promin_ui.repaint = function(...)
+		local result = repaint(...)
+		if promin_page then
+			promin_page.repaint()
+		end
+		return result
+	end
+
+	local on_wheel = d_promin_ui.on_wheel
+	d_promin_ui.on_wheel = function(direction)
+		if d_promin.get_page() == PROMIN_PIN_PAGE and is_wd_compatibility_enabled() then
+			if type(direction) == "number" and direction ~= 0 then
+				select_pin(direction > 0 and -1 or 1)
+			end
+			return true
+		end
+		return on_wheel(direction)
+	end
+
+	local on_page_key = d_promin_ui.on_page_key
+	d_promin_ui.on_page_key = function()
+		if d_promin.get_page() == PROMIN_PIN_PAGE and is_wd_compatibility_enabled() then
+			return true
+		end
+		return on_page_key()
+	end
+
+	promin_hooks_installed = true
+end
+
+select_pin = function(direction)
+	if #pin_states == 0 then
+		return
+	end
+	selected_pin_index = ((selected_pin_index - 1 + direction) % #pin_states) + 1
+	sync_active_pin()
+	refresh_highlights()
+	if hud then
+		hud:Update(true)
+	end
+	if refresh_promin_page then
+		refresh_promin_page()
+	end
+end
+
+class "UIFennuCraftingPin" (CUIScriptWnd)
+
+function UIFennuCraftingPin:__init() super()
+	self.timer = 0
+	self:InitControls()
+end
+
+function UIFennuCraftingPin:InitControls()
+	local xml = CScriptXmlInit()
+	xml:ParseFile("fennu_crafting_pin.xml")
+
+	self.panel = xml:InitStatic("pin_panel:background", self)
+	self.base_width = self.panel:GetWidth()
+	self.base_height = self.panel:GetHeight()
+	self.panel:Show(false)
+	self.scale_controls = {}
+	self.title = xml:InitTextWnd("pin_panel:title", self.panel)
+	self:TrackScaleControl(self.title, true)
+	self.result_temp = xml:InitStatic("pin_panel:result_icon", self.panel)
+	self:TrackScaleControl(self.result_temp)
+	self.result_icon = xml:InitStatic("pin_panel:result_icon", self.panel)
+	self:TrackScaleControl(self.result_icon)
+	self.result_name = xml:InitTextWnd("pin_panel:result_name", self.panel)
+	self:TrackScaleControl(self.result_name, true)
+	self.status = xml:InitTextWnd("pin_panel:status", self.panel)
+	self:TrackScaleControl(self.status, true)
+	self.rows = {}
+
+	for i = 1, MAX_ROWS do
+		local path = "pin_panel:row_" .. tostring(i)
+		self.rows[i] = {
+			temp = xml:InitStatic(path .. "_icon", self.panel),
+			icon = xml:InitStatic(path .. "_icon", self.panel),
+			text = xml:InitTextWnd(path .. "_text", self.panel),
+		}
+		self:TrackScaleControl(self.rows[i].temp)
+		self:TrackScaleControl(self.rows[i].icon)
+		self:TrackScaleControl(self.rows[i].text, true)
+	end
+
+	self:ApplySettings()
+end
+
+function UIFennuCraftingPin:TrackScaleControl(control, expand_width)
+	local pos = control:GetWndPos()
+	self.scale_controls[#self.scale_controls + 1] = {
+		control = control,
+		x = pos.x,
+		y = pos.y,
+		width = control:GetWidth(),
+		height = control:GetHeight(),
+		expand_width = expand_width,
+	}
+end
+
+function UIFennuCraftingPin:ApplySettings()
+	local scale = layout.scale
+	local width = layout.width
+	self.panel:SetWndPos(vector2():set(layout.x, layout.y))
+	self.panel:SetWndSize(vector2():set(width * scale, self.base_height * scale))
+	self.panel:SetTextureColor(GetARGB(layout.background_opacity, 255, 255, 255))
+
+	for _, entry in ipairs(self.scale_controls) do
+		local control_width = entry.width
+		if entry.expand_width then
+			control_width = control_width + width - self.base_width
+		end
+		entry.control:SetWndPos(vector2():set(entry.x * scale, entry.y * scale))
+		entry.control:SetWndSize(vector2():set(control_width * scale, entry.height * scale))
+	end
+
+	local family = font_families[layout.font_family + 1] or font_families[1]
+	local font = family[layout.font_size]()
+	self.title:SetFont(font)
+	self.result_name:SetFont(font)
+	self.status:SetFont(font)
+	for _, row in ipairs(self.rows) do
+		row.text:SetFont(font)
+	end
+end
+
+local function set_icon(section, hidden, temp, icon)
+	if section and ini_sys:section_exist(section) then
+		utils_xml.set_icon(section, hidden, temp, icon)
+		temp:Show(true)
+		icon:Show(true)
+	else
+		temp:Show(false)
+		icon:Show(false)
+	end
+end
+
+function UIFennuCraftingPin:Update(force)
+	CUIScriptWnd.Update(self)
+
+	local now = time_global()
+	if not force and now < self.timer then
+		return
+	end
+	self.timer = now + UPDATE_INTERVAL
+
+	if not pin_state or not pin_visible or is_wd_compatibility_enabled() then
+		self.panel:Show(false)
+		return
+	end
+
+	self.panel:Show(true)
+	local is_weapon = pin_state.kind == "weapon"
+	self.title:SetText(translate(is_weapon and "st_fennu_pin_repair_title" or "st_fennu_pin_craft_title"))
+	self.result_name:SetText(item_name(pin_state.section))
+	set_icon(pin_state.section, false, self.result_temp, self.result_icon)
+
+	local requirements = current_requirements()
+	local counts = collect_counts(requirements)
+	rebuild_highlights(requirements, counts)
+
+	if is_weapon then
+		if #requirements == 0 then
+			self.status:SetText(translate("st_fennu_pin_all_green"))
+		else
+			local part_count = 0
+			for _, requirement in ipairs(requirements) do
+				part_count = part_count + (requirement.amount or 1)
+			end
+			self.status:SetText(string.format(translate("st_fennu_pin_parts_need"), part_count))
+		end
+	else
+		self.status:SetText(translate("st_fennu_pin_craft_hint"))
+	end
+
+	for i = 1, MAX_ROWS do
+		local row = self.rows[i]
+		local requirement = requirements[i]
+		if requirement then
+			local count = counts[requirement.section]
+			local found = count and count.found or 0
+			local needed = count and count.required or (requirement.amount or 1)
+			local available = found >= needed
+			local prefix
+			if is_weapon then
+				if requirement.missing then
+					prefix = "[" .. translate("st_fennu_pin_missing") .. "] "
+				else
+					prefix = "[" .. translate("st_fennu_pin_worn") .. " " .. tostring(requirement.condition) .. "%] "
+				end
+			else
+				prefix = available and "[OK] " or "[ ] "
+			end
+			local counts_text = is_weapon and "" or ("  " .. tostring(found) .. "/" .. tostring(needed))
+			row.text:SetText(prefix .. item_name(requirement.section) .. counts_text)
+			if is_weapon then
+				row.text:SetTextColor(requirement.missing and GetARGB(255, 255, 105, 105) or GetARGB(255, 235, 165, 80))
+			else
+				row.text:SetTextColor(available and GetARGB(255, 115, 220, 125) or GetARGB(255, 235, 165, 80))
+			end
+			set_icon(requirement.section, not available, row.temp, row.icon)
+			row.text:Show(true)
+		else
+			row.temp:Show(false)
+			row.icon:Show(false)
+			row.text:Show(false)
+		end
+	end
+end
+
+local function activate_hud()
+	if not hud then
+		hud = UIFennuCraftingPin()
+		get_hud():AddDialogToRender(hud)
+	end
+	hud:Update(true)
+end
+
+local function actor_on_first_update()
+	load_layout_settings()
+	install_promin_hooks()
+	if is_wd_compatibility_enabled() then
+		d_promin.set_page(PROMIN_PIN_PAGE)
+	end
+	activate_hud()
+end
+
+local function actor_on_update()
+	if hud then
+		hud:Update(false)
+	end
+	if delete_mode and (
+		not is_wd_compatibility_enabled()
+		or not d_promin.is_reading()
+		or d_promin.get_page() ~= PROMIN_PIN_PAGE
+	) then
+		delete_mode = false
+	end
+	if promin_page and promin_page.visible and is_wd_compatibility_enabled()
+		and d_promin.is_reading() then
+		promin_page.update()
+	end
+end
+
+local function actor_on_net_destroy()
+	delete_mode = false
+	if hud then
+		get_hud():RemoveDialogToRender(hud)
+		hud = nil
+	end
+end
+
+local function save_state(mdata)
+	mdata.fennu_crafting_pin = pin_state
+	mdata.fennu_crafting_pins = pin_states
+	mdata.fennu_crafting_pin_selected = selected_pin_index
+end
+
+local function load_state(mdata)
+	delete_mode = false
+	local saved_pins = mdata.fennu_crafting_pins
+	if type(saved_pins) == "table" then
+		pin_states = saved_pins
+	else
+		local saved = mdata.fennu_crafting_pin
+		pin_states = type(saved) == "table" and {saved} or {}
+	end
+	selected_pin_index = tonumber(mdata.fennu_crafting_pin_selected) or 1
+	sync_active_pin()
+	refresh_highlights()
+	if refresh_promin_page then
+		refresh_promin_page()
+	end
+end
+
+local function on_key_press(key)
+	if is_promin_open() then
+		return
+	end
+	if key == keybinds.toggle_hud and modifiers_match(keybinds.toggle_hud_modifier) then
+		pin_visible = not pin_visible
+		if hud then
+			hud:Update(true)
+		end
+		if refresh_promin_page then
+			refresh_promin_page()
+		end
+	end
+end
+
+local function on_promin_before_key_press(key, _, disabled, flags)
+	if not flags
+		or not is_wd_compatibility_enabled()
+		or not d_promin.is_reading
+		or not d_promin.is_reading()
+		or d_promin.get_page() ~= PROMIN_PIN_PAGE then
+		return
+	end
+
+	if not disabled and flags.ret_value then
+		if key == keybinds.promin_previous
+			and modifiers_match(keybinds.promin_previous_modifier) then
+			select_pin(-1)
+			flags.ret_value = false
+			return
+		elseif key == keybinds.promin_next
+			and modifiers_match(keybinds.promin_next_modifier) then
+			select_pin(1)
+			flags.ret_value = false
+			return
+		elseif key == keybinds.promin_remove
+			and modifiers_match(keybinds.promin_remove_modifier)
+			and #pin_states > 0 then
+			if delete_mode then
+				clear_pin()
+			else
+				delete_mode = true
+				refresh_promin_page()
+			end
+			flags.ret_value = false
+			return
+		elseif delete_mode
+			and key == keybinds.promin_cancel
+			and modifiers_match(keybinds.promin_cancel_modifier) then
+			delete_mode = false
+			refresh_promin_page()
+			flags.ret_value = false
+			return
+		end
+	end
+end
+
+local function on_option_change()
+	local was_wd_enabled = is_wd_compatibility_enabled()
+	local previous_promin_font_family = layout.promin_font_family
+	local previous_promin_font_size = layout.promin_font_size
+	load_layout_settings()
+	local promin_font_changed = previous_promin_font_family ~= layout.promin_font_family
+		or previous_promin_font_size ~= layout.promin_font_size
+	install_promin_hooks()
+	local wd_enabled = is_wd_compatibility_enabled()
+	if promin_font_changed and promin_page then
+		promin_page.destroy()
+		promin_page = nil
+	end
+	if hud then
+		hud:ApplySettings()
+		hud:Update(true)
+	end
+	if was_wd_enabled ~= wd_enabled and has_wearable_devices() then
+		if wd_enabled then
+			d_promin.set_page(PROMIN_PIN_PAGE)
+		elseif d_promin.get_page() == PROMIN_PIN_PAGE then
+			delete_mode = false
+			d_promin.set_page(d_promin_config.COMMS_PAGE or PROMIN_FALLBACK_PAGE)
+		end
+	elseif not wd_enabled then
+		delete_mode = false
+	end
+	if wd_enabled then
+		if promin_font_changed and d_promin.get_page() == PROMIN_PIN_PAGE then
+			d_promin.set_page(PROMIN_PIN_PAGE)
+		else
+			refresh_promin_page()
+		end
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("on_before_key_press", on_promin_before_key_press)
+	RegisterScriptCallback("on_option_change", on_option_change)
+	install_promin_hooks()
+
+	if rax_persistent_highlight and rax_persistent_highlight.register then
+		rax_persistent_highlight.register("fennu_crafting_pin", persistent_highlight)
+	end
+
+	if rax_dynamic_custom_functor and rax_dynamic_custom_functor.add_functor then
+		rax_dynamic_custom_functor.add_functor(
+			"fennu_crafting_pin_weapon",
+			menu_text,
+			menu_precondition,
+			menu_action
+		)
+	end
+end
+
+if ui_inventory and ui_inventory.UIInventory then
+	local original_inventory_on_keyboard = ui_inventory.UIInventory.OnKeyboard
+	ui_inventory.UIInventory.OnKeyboard = function(self, dik, keyboard_action)
+		if self.mode == "inventory"
+			and dik == keybinds.pin
+			and keyboard_action == ui_events.WINDOW_KEY_PRESSED
+			and modifiers_match(keybinds.pin_modifier) then
+			for _, bag in ipairs({"actor_bag", "actor_equ"}) do
+				local container = self.CC[bag]
+				if container and container:IsShown() then
+					local obj = container:GetCell_Selected(true)
+					if obj and pin_repair_item(obj) then
+						return true
+					end
+				end
+			end
+
+			local hover = self.hover
+			local hover_container = hover and self.CC[hover.bag]
+			if hover_container and (hover.bag == "actor_bag" or hover.bag == "actor_equ") then
+				local obj = hover_container:GetObj(hover.idx)
+				if obj and pin_repair_item(obj) then
+					return true
+				end
+			end
+		end
+
+		return original_inventory_on_keyboard(self, dik, keyboard_action)
+	end
+end
+
+if ui_workshop and ui_workshop.UIWorkshopCraft then
+	local original_on_keyboard = ui_workshop.UIWorkshopCraft.OnKeyboard
+	ui_workshop.UIWorkshopCraft.OnKeyboard = function(self, dik, keyboard_action)
+		if dik == keybinds.pin
+			and keyboard_action == ui_events.WINDOW_KEY_PRESSED
+			and modifiers_match(keybinds.pin_modifier)
+			and self.last_type and self.selected_index then
+			local item = self.recipes[self.last_type] and self.recipes[self.last_type][self.selected_index]
+			if item and self.recipes_items[item.rsp] then
+				pin_recipe(item, self.last_type, self.selected_index)
+			end
+		end
+
+		return original_on_keyboard(self, dik, keyboard_action)
+	end
+end

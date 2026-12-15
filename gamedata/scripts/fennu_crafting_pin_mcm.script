@@ -1,0 +1,58 @@
+function on_mcm_load()
+	return {
+		id = "fennu_crafting_pin",
+		sh = true,
+		gr = {
+			{id = "layout", type = "slide", link = "ui_options_slider_player", text = "ui_mcm_menu_fennu_crafting_pin_layout", size = {512, 50}, spacing = 20},
+			{id = "scale", type = "track", val = 2, def = 0.65, min = 0.5, max = 1.5, step = 0.05},
+			{id = "width", type = "track", val = 2, def = 310, min = 310, max = 650, step = 10},
+			{id = "x", type = "track", val = 2, def = 14, min = 0, max = 1024, step = 8},
+			{id = "y", type = "track", val = 2, def = 340, min = 0, max = 768, step = 8},
+			{id = "font_family", type = "list", val = 2, def = 1, content = {
+				{0, "letterica"},
+				{1, "system"},
+				{2, "graffiti"},
+			}},
+			{id = "font_size", type = "track", val = 2, def = 1, min = 1, max = 5, step = 1},
+			{id = "background_opacity", type = "track", val = 2, def = 210, min = 0, max = 255, step = 5},
+			{id = "hotkeys", type = "slide", link = "ui_options_slider_player", text = "ui_mcm_menu_fennu_crafting_pin_hotkeys", size = {512, 50}, spacing = 20},
+			{id = "pin_key", type = "key_bind", val = 2, def = DIK_keys.DIK_BACKSLASH},
+			{id = "pin_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 3, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{id = "hide_ui_key", type = "key_bind", val = 2, def = DIK_keys.DIK_EQUALS},
+			{id = "hide_ui_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 3, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{id = "promin", type = "slide", link = "ui_options_slider_player", text = "ui_mcm_menu_fennu_crafting_pin_promin", size = {512, 50}, spacing = 20},
+			{id = "promin_font_family", type = "list", val = 2, def = 0, no_str = true, content = {
+				{0, "JetBrains Mono"},
+				{1, "Face Text"},
+			}},
+			{id = "promin_font_size", type = "track", val = 2, def = 1, min = 0.75, max = 1.5, step = 0.05, prec = 2},
+			{id = "promin_controls", type = "slide", link = "ui_options_slider_player", text = "ui_mcm_menu_fennu_crafting_pin_promin_controls", size = {512, 50}, spacing = 20},
+			{id = "promin_previous_key", type = "key_bind", val = 2, def = DIK_keys.DIK_PRIOR},
+			{id = "promin_previous_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{id = "promin_next_key", type = "key_bind", val = 2, def = DIK_keys.DIK_NEXT},
+			{id = "promin_next_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{id = "promin_remove_key", type = "key_bind", val = 2, def = DIK_keys.DIK_DELETE},
+			{id = "promin_remove_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{id = "promin_cancel_key", type = "key_bind", val = 2, def = DIK_keys.DIK_ESCAPE},
+			{id = "promin_cancel_modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier", content = {
+				{0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"},
+			}},
+			{
+				id = "wd_compatibility",
+				type = "check",
+				val = 1,
+				def = false,
+			},
+		},
+	}
+end

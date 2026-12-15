@@ -1,0 +1,41 @@
+<window>
+	<pin_panel x="14" y="340" width="310" height="310">
+		<background x="0" y="0" width="310" height="310">
+			<texture>ui_icons_PDA_tooltips</texture>
+		</background>
+		<title x="12" y="8" width="285" height="22">
+			<text font="letterica16" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</title>
+		<result_icon x="14" y="36" width="42" height="42" stretch="1"/>
+		<result_name x="64" y="37" width="230" height="20">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</result_name>
+		<status x="64" y="57" width="230" height="20">
+			<text font="small" r="180" g="180" b="180" align="l" vert_align="c"/>
+		</status>
+		<row_1_icon x="14" y="84" width="28" height="28" stretch="1"/>
+		<row_1_text x="50" y="84" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_1_text>
+		<row_2_icon x="14" y="119" width="28" height="28" stretch="1"/>
+		<row_2_text x="50" y="119" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_2_text>
+		<row_3_icon x="14" y="154" width="28" height="28" stretch="1"/>
+		<row_3_text x="50" y="154" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_3_text>
+		<row_4_icon x="14" y="189" width="28" height="28" stretch="1"/>
+		<row_4_text x="50" y="189" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_4_text>
+		<row_5_icon x="14" y="224" width="28" height="28" stretch="1"/>
+		<row_5_text x="50" y="224" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_5_text>
+		<row_6_icon x="14" y="259" width="28" height="28" stretch="1"/>
+		<row_6_text x="50" y="259" width="245" height="28">
+			<text font="small" r="238" g="224" b="198" align="l" vert_align="c"/>
+		</row_6_text>
+	</pin_panel>
+</window>
