@@ -123,7 +123,6 @@ end
 
 local function has_vektor()
 	return d_vektor
-		and type(d_vektor.register_face) == "function"
 		and type(d_vektor.is_worn) == "function"
 		and type(d_vektor.get_host) == "function"
 		and d_vektor_config
@@ -973,6 +972,7 @@ end
 
 local vektor_face_defined = false
 local vektor_face_registered = false
+local vektor_host_hooked = false
 
 local function watch_item_name(section)
 	return wd_text.strip_colors(item_name(section) or "")
@@ -1363,16 +1363,92 @@ local function define_vektor_face()
 	end
 end
 
+-- Wearable Devices does not load faces from other mods. Crafting Pin adds its
+-- Vektor face itself: before the Vektor host is built, face 5 is put into the
+-- WD face list, into the arcs_mono layout, and into the Vektor FACES list.
+-- No Wearable Devices files are changed.
+local function add_vektor_face_to_wd(faces, config)
+	if type(faces) ~= "table" then
+		return false
+	end
+	if type(faces.MODULES) == "table" and faces.MODULES[VEKTOR_PIN_FACE_ID] == nil then
+		faces.MODULES[VEKTOR_PIN_FACE_ID] = VEKTOR_FACE_MODULE
+	end
+	local list_key = type(faces.LAYOUTS) == "table" and "LAYOUTS" or "THEMES"
+	for _, group in ipairs(faces[list_key] or {}) do
+		if group.id == VEKTOR_FACE_THEME and type(group.faces) == "table" then
+			local listed = false
+			for _, face_id in ipairs(group.faces) do
+				if face_id == VEKTOR_PIN_FACE_ID then
+					listed = true
+					break
+				end
+			end
+			if not listed then
+				group.faces[#group.faces + 1] = VEKTOR_PIN_FACE_ID
+			end
+		end
+	end
+	if type(config) == "table" and type(config.FACES) == "table" then
+		local listed = false
+		for _, face_id in ipairs(config.FACES) do
+			if face_id == VEKTOR_PIN_FACE_ID then
+				listed = true
+				break
+			end
+		end
+		if not listed then
+			config.FACES[#config.FACES + 1] = VEKTOR_PIN_FACE_ID
+		end
+	end
+	return true
+end
+
+local function install_vektor_host_hook()
+	if vektor_host_hooked then
+		return
+	end
+	local faces = rawget(_G, "wd_faces")
+	if faces == nil then
+		faces = _G.wd_faces
+	end
+	local face_host = rawget(_G, "wd_face_host")
+	if face_host == nil then
+		face_host = _G.wd_face_host
+	end
+	if type(faces) ~= "table" or type(face_host) ~= "table" or type(face_host.new) ~= "function" then
+		return
+	end
+	local original_new = face_host.new
+	face_host.new = function(spec)
+		if type(spec) == "table" and spec.id == "vektor" then
+			add_vektor_face_to_wd(faces, spec.config)
+		end
+		return original_new(spec)
+	end
+	vektor_host_hooked = true
+end
+
 local function register_vektor_face()
-	if vektor_face_registered or not has_vektor() then
+	if vektor_face_registered then
 		return
 	end
 	if not vektor_face_defined then
+		if type(wd_face_baked) ~= "table" or type(wd_face_arcs) ~= "table" then
+			return
+		end
 		vektor_face_defined = true
 		define_vektor_face()
 	end
-	vektor_face_registered =
+	install_vektor_host_hook()
+	if not has_vektor() then
+		return
+	end
+	if type(d_vektor.register_face) == "function" then
 		d_vektor.register_face(VEKTOR_PIN_FACE_ID, VEKTOR_FACE_MODULE, VEKTOR_FACE_THEME)
+	end
+	vektor_face_registered = wd_faces.is_offered(d_vektor_config, VEKTOR_PIN_FACE_ID) == true
+		and wd_faces.MODULES[VEKTOR_PIN_FACE_ID] == VEKTOR_FACE_MODULE
 end
 
 register_vektor_face()
