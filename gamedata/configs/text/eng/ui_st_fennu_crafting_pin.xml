@@ -12,8 +12,8 @@
 	<string id="st_fennu_wd_tab_title"><text>CRAFTING TAB</text></string>
 	<string id="st_fennu_wd_empty"><text>No pinned items. Pin an item or recipe with your hotkey.</text></string>
 	<string id="st_fennu_wd_hidden"><text>Pinned list hidden. Close the Promin to use your visibility hotkey.</text></string>
-	<string id="st_fennu_wd_promin_hint"><text>Mouse wheel or configured previous/next keys select pins; the remove key starts or confirms removal.</text></string>
-	<string id="st_fennu_wd_delete_hint"><text>REMOVE MODE: use configured keys to select, confirm removal, or cancel.</text></string>
+	<string id="st_fennu_wd_promin_hint"><text>Mouse wheel or configured previous/next keys select pins; the remove key toggles removal mode.</text></string>
+	<string id="st_fennu_wd_delete_hint"><text>REMOVE MODE: wheel/navigation selects; confirm key removes; remove key or Backspace exits.</text></string>
 	<string id="st_fennu_wd_visible"><text>%d/%d pins visible</text></string>
 	<string id="st_fennu_wd_more"><text>... %d more components not shown</text></string>
 	<string id="st_fennu_pin_limit"><text>Maximum number of Wearable Devices pins reached.</text></string>
@@ -27,9 +27,6 @@
 	<string id="ui_mcm_fennu_crafting_pin_x"><text>HUD horizontal position</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_y"><text>HUD vertical position</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_family"><text>Font family</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_letterica"><text>Letterica</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_system"><text>System</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_graffiti"><text>Graffiti</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_size"><text>Font size</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_background_opacity"><text>HUD background opacity</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_pin_key"><text>Pin/unpin recipe or item key</text></string>
@@ -44,8 +41,17 @@
 	<string id="ui_mcm_fennu_crafting_pin_promin_previous_modifier"><text>Select previous pin modifier</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_key"><text>Select next pin key</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_modifier"><text>Select next pin modifier</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Enter/confirm pin removal key</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Enter/confirm pin removal modifier</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Cancel pin removal key</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Cancel pin removal modifier</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Toggle pin removal mode key</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Toggle pin removal mode modifier</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_key"><text>Remove selected pin key</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_modifier"><text>Remove selected pin modifier</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Exit pin removal mode key</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Exit pin removal mode modifier</text></string>
+	<string id="st_fennu_wd_watch_craft"><text>CRAFT</text></string>
+	<string id="st_fennu_wd_watch_repair"><text>REPAIR</text></string>
+	<string id="st_fennu_wd_watch_delete"><text>DEL</text></string>
+	<string id="st_fennu_wd_watch_empty"><text>NO PINS</text></string>
+	<string id="st_fennu_wd_watch_hidden"><text>HIDDEN</text></string>
+	<string id="st_fennu_wd_watch_scroll"><text>SCROLL</text></string>
+	<string id="st_fennu_wd_watch_delete_hint"><text>ENTER: DEL</text></string>
 </string_table>

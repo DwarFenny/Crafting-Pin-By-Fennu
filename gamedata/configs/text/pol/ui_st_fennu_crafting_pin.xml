@@ -12,8 +12,8 @@
 	<string id="st_fennu_wd_tab_title"><text>CRAFTING TAB</text></string>
 	<string id="st_fennu_wd_empty"><text>Brak przypi&#281;tych przedmiot&#243;w. U&#380;yj skr&#243;tu na przedmiocie lub przepisie.</text></string>
 	<string id="st_fennu_wd_hidden"><text>Lista jest ukryta. Zamknij Promin, aby u&#380;y&#263; skr&#243;tu pokazywania.</text></string>
-	<string id="st_fennu_wd_promin_hint"><text>U&#380;yj k&#243;&#322;ka myszy lub skonfigurowanych klawiszy poprzedni/nast&#281;pny, aby zmienia&#263; piny; klawisz usuwania rozpoczyna lub zatwierdza usuwanie.</text></string>
-	<string id="st_fennu_wd_delete_hint"><text>TRYB USUWANIA: skonfigurowane klawisze wybieraj&#261;, zatwierdzaj&#261; lub anuluj&#261; usuwanie.</text></string>
+	<string id="st_fennu_wd_promin_hint"><text>K&#243;&#322;ko myszy lub skonfigurowane klawisze poprzedni/nast&#281;pny zmieniaj&#261; piny; klawisz usuwania w&#322;&#261;cza tryb usuwania.</text></string>
+	<string id="st_fennu_wd_delete_hint"><text>TRYB USUWANIA: k&#243;&#322;ko/klawisze wybieraj&#261;; klawisz zatwierdzenia usuwa; klawisz trybu lub Backspace wychodzi.</text></string>
 	<string id="st_fennu_wd_visible"><text>WIDOCZNE PRZYPI&#280;CIA: %d/%d</text></string>
 	<string id="st_fennu_wd_more"><text>... NIE POKAZANO KOMPONENTOW: %d</text></string>
 	<string id="st_fennu_pin_limit"><text>Osiagnieto limit przypietych pozycji Wearable Devices.</text></string>
@@ -27,9 +27,6 @@
 	<string id="ui_mcm_fennu_crafting_pin_x"><text>Pozycja HUD w poziomie</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_y"><text>Pozycja HUD w pionie</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_family"><text>Kroj czcionki</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_letterica"><text>Letterica</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_system"><text>Systemowa</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_graffiti"><text>Graffiti</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_size"><text>Rozmiar czcionki</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_background_opacity"><text>Przezroczystosc tla HUD</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_pin_key"><text>Klawisz przypinania/odpinania przepisu lub przedmiotu</text></string>
@@ -44,8 +41,17 @@
 	<string id="ui_mcm_fennu_crafting_pin_promin_previous_modifier"><text>Modyfikator wyboru poprzedniego pina</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_key"><text>Klawisz wyboru nast&#281;pnego pina</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_modifier"><text>Modyfikator wyboru nast&#281;pnego pina</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Klawisz rozpocz&#281;cia/zatwierdzenia usuwania pina</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Modyfikator rozpocz&#281;cia/zatwierdzenia usuwania pina</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Klawisz anulowania usuwania pina</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Modyfikator anulowania usuwania pina</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Klawisz prze&#322;&#261;czania trybu usuwania pina</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Modyfikator prze&#322;&#261;czania trybu usuwania pina</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_key"><text>Klawisz usuwania wybranego pina</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_modifier"><text>Modyfikator usuwania wybranego pina</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Klawisz wyj&#347;cia z trybu usuwania</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Modyfikator wyj&#347;cia z trybu usuwania</text></string>
+	<string id="st_fennu_wd_watch_craft"><text>CRAFT</text></string>
+	<string id="st_fennu_wd_watch_repair"><text>NAPRAW</text></string>
+	<string id="st_fennu_wd_watch_delete"><text>USUN</text></string>
+	<string id="st_fennu_wd_watch_empty"><text>BRAK PINOW</text></string>
+	<string id="st_fennu_wd_watch_hidden"><text>UKRYTE</text></string>
+	<string id="st_fennu_wd_watch_scroll"><text>PRZEWIN</text></string>
+	<string id="st_fennu_wd_watch_delete_hint"><text>ENTER: USUN</text></string>
 </string_table>

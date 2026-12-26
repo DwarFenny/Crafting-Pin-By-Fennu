@@ -24,7 +24,9 @@ local keybinds = {
 	promin_next_modifier = 0,
 	promin_remove = DIK_keys.DIK_DELETE,
 	promin_remove_modifier = 0,
-	promin_cancel = DIK_keys.DIK_ESCAPE,
+	promin_confirm = DIK_keys.DIK_RETURN,
+	promin_confirm_modifier = 0,
+	promin_cancel = DIK_keys.DIK_BACK,
 	promin_cancel_modifier = 0,
 }
 local font_families = {
@@ -69,6 +71,19 @@ local promin_hooks_installed = false
 local promin_keys_expanded = false
 local refresh_promin_page
 local select_pin
+local VEKTOR_PIN_FACE_ID = 5
+local VEKTOR_FACE_MODULE = "zzzzzzz_fennu_crafting_pin"
+local VEKTOR_FACE_THEME = "arcs_mono"
+local VEKTOR_FACE_FONT = "face_text"
+local VEKTOR_FACE_TEXT_H = 0.0020196
+local VEKTOR_FACE_LINE_PITCH = 0.0021
+local VEKTOR_FACE_RADIUS = 0.0105
+local VEKTOR_FACE_ROWS = 9
+local VEKTOR_FACE_CONTENT_FIRST = 2
+local VEKTOR_FACE_CONTENT_LAST = 8
+local VEKTOR_FACE_HINT_ROW = 9
+local watch_face_dirty = true
+local watch_scroll = { offset = 0, stack = {}, signature = nil, can_down = false, step = 0, active = false }
 
 local function translate(id)
 	return game.translate_string(id)
@@ -104,6 +119,92 @@ end
 
 local function is_promin_open()
 	return has_wearable_devices() and d_promin.is_reading()
+end
+
+local function has_vektor()
+	return d_vektor
+		and type(d_vektor.register_face) == "function"
+		and type(d_vektor.is_worn) == "function"
+		and type(d_vektor.get_host) == "function"
+		and d_vektor_config
+		and wd_faces
+		and type(wd_faces.get_face_id) == "function"
+		and wd_inspect
+		and type(wd_inspect.get_raised_pose) == "function"
+		and wd_face_baked
+		and wd_face_arcs
+		and wd_fonts
+		and wd_text
+		and wd_face_tones
+end
+
+local function is_vektor_pins_face_shown()
+	if not has_vektor() or not d_vektor.is_worn() then
+		return false
+	end
+	if wd_inspect.get_raised_pose() ~= wd_inspect.POSE_WATCH then
+		return false
+	end
+	local host = d_vektor.get_host()
+	local face_id
+	if host and type(host.get_shown_face_id) == "function" then
+		face_id = host.get_shown_face_id()
+	else
+		face_id = wd_faces.get_face_id(d_vektor_config)
+	end
+	return face_id == VEKTOR_PIN_FACE_ID
+end
+
+local function is_pins_ui_active()
+	local promin_active = is_wd_compatibility_enabled()
+		and d_promin.is_reading
+		and d_promin.is_reading()
+		and d_promin.get_page() == PROMIN_PIN_PAGE
+	return promin_active or is_vektor_pins_face_shown()
+end
+
+local function refresh_vektor_face()
+	watch_face_dirty = true
+	if not has_vektor() then
+		return
+	end
+	local host = d_vektor.get_host()
+	if host and type(host.update) == "function" then
+		host.update()
+	end
+end
+
+local function watch_scroll_reset()
+	watch_scroll.offset = 0
+	watch_scroll.stack = {}
+	watch_scroll.signature = nil
+	watch_scroll.can_down = false
+	watch_scroll.step = 0
+	watch_scroll.active = false
+end
+
+local function scroll_watch_face(direction)
+	if not is_vektor_pins_face_shown() then
+		return false
+	end
+	if direction > 0 then
+		if not watch_scroll.can_down or watch_scroll.step <= 0 then
+			return false
+		end
+		watch_scroll.stack[#watch_scroll.stack + 1] = watch_scroll.offset
+		watch_scroll.offset = watch_scroll.offset + watch_scroll.step
+	else
+		local count = #watch_scroll.stack
+		if count == 0 then
+			return false
+		end
+		watch_scroll.offset = watch_scroll.stack[count]
+		watch_scroll.stack[count] = nil
+	end
+	watch_scroll.active = true
+	watch_face_dirty = true
+	refresh_vektor_face()
+	return true
 end
 
 local function migrate_promin_keybinds()
@@ -156,6 +257,9 @@ local function load_layout_settings()
 		keybinds.promin_remove = ui_mcm.get("fennu_crafting_pin/promin_remove_key") or keybinds.promin_remove
 		keybinds.promin_remove_modifier = ui_mcm.get("fennu_crafting_pin/promin_remove_modifier")
 			or keybinds.promin_remove_modifier
+		keybinds.promin_confirm = ui_mcm.get("fennu_crafting_pin/promin_confirm_key") or keybinds.promin_confirm
+		keybinds.promin_confirm_modifier = ui_mcm.get("fennu_crafting_pin/promin_confirm_modifier")
+			or keybinds.promin_confirm_modifier
 		keybinds.promin_cancel = ui_mcm.get("fennu_crafting_pin/promin_cancel_key") or keybinds.promin_cancel
 		keybinds.promin_cancel_modifier = ui_mcm.get("fennu_crafting_pin/promin_cancel_modifier")
 			or keybinds.promin_cancel_modifier
@@ -306,7 +410,7 @@ local function rebuild_highlights(requirements, counts)
 	highlight_sections = {}
 	for _, requirement in ipairs(requirements or {}) do
 		local count = counts[requirement.section]
-		if count and count.found < count.required then
+		if count and count.found > 0 then
 			highlight_sections[requirement.section] = true
 		end
 	end
@@ -359,8 +463,10 @@ local function persistent_highlight(cell)
 	end
 end
 
-local function clear_pin()
-	delete_mode = false
+local function clear_pin(keep_delete_mode)
+	if not keep_delete_mode then
+		delete_mode = false
+	end
 	if is_wd_compatibility_enabled() and #pin_states > 1 then
 		table.remove(pin_states, selected_pin_index)
 		selected_pin_index = math.min(selected_pin_index, #pin_states)
@@ -369,6 +475,9 @@ local function clear_pin()
 		selected_pin_index = 1
 	end
 	sync_active_pin()
+	if keep_delete_mode and #pin_states == 0 then
+		delete_mode = false
+	end
 	refresh_highlights()
 	if hud then
 		hud:Update(true)
@@ -849,6 +958,7 @@ local function new_promin_page()
 end
 
 refresh_promin_page = function()
+	refresh_vektor_face()
 	if not is_wd_compatibility_enabled() then
 		return
 	end
@@ -860,6 +970,412 @@ refresh_promin_page = function()
 		promin_page.draw()
 	end
 end
+
+local vektor_face_defined = false
+local vektor_face_registered = false
+
+local function watch_item_name(section)
+	return wd_text.strip_colors(item_name(section) or "")
+end
+
+local function watch_role_tint(ctx, role)
+	if role == "warn" then
+		return ctx.get_tint("warn")
+	elseif role == "crit" then
+		return ctx.get_tint("crit")
+	elseif role == "secondary" then
+		return ctx.get_tint("ok", wd_face_tones.PALETTE.secondary)
+	end
+	return ctx.get_tint("ok")
+end
+
+local function watch_ellipsize(font, text, width)
+	if not text or text == "" or width <= 0 then
+		return ""
+	end
+	return wd_text.ellipsize(font, text, VEKTOR_FACE_TEXT_H, width)
+end
+
+local function watch_row_geometry(count)
+	local rows = {}
+	local first = -(count - 1) / 2
+	for index = 1, count do
+		local center = (first + index - 1) * VEKTOR_FACE_LINE_PITCH
+		local edge = math.abs(center) + VEKTOR_FACE_TEXT_H / 2
+		local width = 0
+		if edge < VEKTOR_FACE_RADIUS then
+			width = 2 * math.sqrt(VEKTOR_FACE_RADIUS * VEKTOR_FACE_RADIUS - edge * edge)
+		end
+		rows[index] = {
+			x = -width / 2,
+			y = center - VEKTOR_FACE_TEXT_H / 2,
+			width = width,
+			height = VEKTOR_FACE_TEXT_H,
+			center = center,
+		}
+	end
+	return rows
+end
+
+local function watch_measure(font, text)
+	return wd_text.measure(font, text, VEKTOR_FACE_TEXT_H)
+end
+
+local function watch_split_words(text)
+	local words = {}
+	for word in string.gmatch(text or "", "%S+") do
+		words[#words + 1] = word
+	end
+	return words
+end
+
+local function watch_split_long_token(font, text, max_width)
+	local parts = {}
+	while text ~= "" do
+		if watch_measure(font, text) <= max_width then
+			parts[#parts + 1] = text
+			break
+		end
+		local low, high = 1, #text - 1
+		local best = 0
+		while low <= high do
+			local mid = math.floor((low + high) / 2)
+			if watch_measure(font, string.sub(text, 1, mid)) <= max_width then
+				best = mid
+				low = mid + 1
+			else
+				high = mid - 1
+			end
+		end
+		if best < 1 then
+			best = 1
+		end
+		parts[#parts + 1] = string.sub(text, 1, best)
+		text = string.sub(text, best + 1)
+	end
+	return parts
+end
+
+local function watch_add_entry_tokens(font, tokens, entry, max_width)
+	local words = watch_split_words(entry.text)
+	if #words == 0 then
+		words[1] = ""
+	end
+	local entry_tokens = {}
+	for index, word in ipairs(words) do
+		local text = word
+		if index == 1 then
+			text = (entry.prefix or "") .. word
+		end
+		if index == #words then
+			text = text .. (entry.suffix or "")
+		end
+		entry_tokens[#entry_tokens + 1] = {
+			text = text,
+			space_before = index > 1,
+			new_entry = index == 1,
+			role = entry.role,
+		}
+	end
+	for _, token in ipairs(entry_tokens) do
+		if watch_measure(font, token.text) > max_width then
+			local parts = watch_split_long_token(font, token.text, max_width)
+			for part_index, part in ipairs(parts) do
+				tokens[#tokens + 1] = {
+					text = part,
+					space_before = part_index == 1 and token.space_before or false,
+					new_entry = part_index == 1 and token.new_entry or false,
+					role = token.role,
+				}
+			end
+		else
+			tokens[#tokens + 1] = token
+		end
+	end
+end
+
+local function watch_layout(font, tokens, offset, rows, first_row, last_row)
+	local out = {}
+	local row_index = first_row - 1
+	local text = ""
+	local role = "primary"
+	local row_token_count = 0
+	local first_count = 0
+	local clipped = false
+	local function close_row()
+		if row_index >= first_row and text ~= "" then
+			out[#out + 1] = { text = text, role = role }
+			if row_index == first_row then
+				first_count = row_token_count
+			end
+		end
+	end
+	local index = offset + 1
+	while index <= #tokens do
+		local token = tokens[index]
+		if row_index < first_row or (token.new_entry and text ~= "") then
+			if row_index >= first_row then
+				close_row()
+			end
+			row_index = row_index + 1
+			if row_index > last_row then
+				clipped = true
+				break
+			end
+			text = ""
+			role = token.role
+			row_token_count = 0
+		end
+		local sep = (text ~= "" and token.space_before) and " " or ""
+		local candidate = text .. sep .. token.text
+		if text == "" or watch_measure(font, candidate) <= rows[row_index].width then
+			text = candidate
+			row_token_count = row_token_count + 1
+			index = index + 1
+		else
+			close_row()
+			row_index = row_index + 1
+			if row_index > last_row then
+				clipped = true
+				break
+			end
+			text = ""
+			role = token.role
+			row_token_count = 0
+		end
+	end
+	if not clipped and text ~= "" and row_index >= first_row then
+		close_row()
+	end
+	return out, clipped, first_count
+end
+
+local function define_vektor_face()
+	FACE = {
+		rect = wd_face_baked.FACE_RECT,
+		opening_radius = wd_face_baked.OPENING_RADIUS,
+		requires = { "arcs" },
+		layers = {},
+	}
+
+	class "UIFennuVektorPins" (CUIScriptWnd)
+
+	function UIFennuVektorPins:__init(ctx)
+		super()
+		self.ctx = ctx
+		self.binder = wd_screen.new_binder(ctx.shader)
+		self:Show(true)
+		self:Enable(true)
+		local xml = CScriptXmlInit()
+		xml:ParseFile("fennu_vektor_pins.xml")
+		xml:InitWindow("fennu_vektor_pins", 0, self)
+		self.arcs = wd_face_arcs.new(self, ctx, xml, "fennu_vektor_pins:face")
+		local font = wd_fonts.get_font(VEKTOR_FACE_FONT)
+		self.font = font
+		self.geometry = watch_row_geometry(VEKTOR_FACE_ROWS)
+		self.lines = {}
+		self.roles = {}
+		for index = 1, VEKTOR_FACE_ROWS do
+			local geometry = self.geometry[index]
+			self.lines[index] = ctx.new_text_line({
+				parent = self,
+				binder = self.binder,
+				font = font,
+				max_chars = wd_text.get_max_chars(font, VEKTOR_FACE_TEXT_H, geometry.width) + 2,
+				row = { geometry.x, geometry.y, geometry.width, geometry.height },
+				align = "center",
+			})
+			self.roles[index] = "primary"
+		end
+		self.tinted = {}
+		self.next_refresh = 0
+	end
+
+	function UIFennuVektorPins:show_message(text, role)
+		for index = 1, VEKTOR_FACE_ROWS do
+			self.lines[index].set_text("")
+			self.roles[index] = "primary"
+		end
+		local row = math.floor((VEKTOR_FACE_ROWS + 1) / 2)
+		self.lines[row].set_text(watch_ellipsize(self.font, text, self.geometry[row].width))
+		self.roles[row] = role or "secondary"
+	end
+
+	function UIFennuVektorPins:rebuild()
+		local font = self.font
+		if not pin_visible then
+			watch_scroll_reset()
+			self:show_message(translate("st_fennu_wd_watch_hidden"), "secondary")
+			return
+		end
+		local total = #pin_states
+		local active = total > 0 and pin_states[selected_pin_index] or nil
+		if not active then
+			watch_scroll_reset()
+			self:show_message(translate("st_fennu_wd_watch_empty"), "secondary")
+			return
+		end
+
+		local kind_token = translate(
+			active.kind == "weapon" and "st_fennu_wd_watch_repair" or "st_fennu_wd_watch_craft"
+		)
+		if delete_mode then
+			kind_token = translate("st_fennu_wd_watch_delete")
+		end
+		local header_text = string.format("%s %d/%d", kind_token, selected_pin_index, total)
+		local header_role = delete_mode and "warn" or "secondary"
+
+		local entries = {
+			{ text = watch_item_name(active.section), role = delete_mode and "warn" or "primary" },
+		}
+		local signature_parts = {
+			tostring(selected_pin_index),
+			tostring(total),
+			tostring(delete_mode),
+			tostring(active.kind),
+			tostring(active.section),
+		}
+		local requirements = requirements_for(active)
+		signature_parts[#signature_parts + 1] = tostring(#requirements)
+		if #requirements == 0 then
+			if active.kind == "weapon" then
+				entries[#entries + 1] = { text = translate("st_fennu_pin_all_green"), role = "primary" }
+			end
+		else
+			local counts = active.kind == "craft" and collect_counts(requirements) or nil
+			for _, requirement in ipairs(requirements) do
+				local name = watch_item_name(requirement.section)
+				local prefix, suffix, role
+				if active.kind == "weapon" then
+					if requirement.missing then
+						prefix = "! "
+						role = "crit"
+					else
+						prefix = tostring(requirement.condition) .. "% "
+						role = "warn"
+					end
+					suffix = (requirement.amount or 0) > 1 and (" x" .. tostring(requirement.amount)) or ""
+				else
+					local count = counts[requirement.section]
+					local found = count and count.found or 0
+					local needed = (requirement.amount or 1) * (count and count.unit_size or 1)
+					local available = found >= needed
+					prefix = available and "+ " or "- "
+					role = available and "primary" or "warn"
+					suffix = " " .. tostring(found) .. "/" .. tostring(needed)
+				end
+				entries[#entries + 1] = { text = name, prefix = prefix, suffix = suffix, role = role }
+				signature_parts[#signature_parts + 1] = tostring(requirement.section) .. ":"
+					.. tostring(requirement.amount or 1) .. ":"
+					.. tostring(requirement.missing) .. ":"
+					.. tostring(requirement.condition)
+			end
+		end
+		local signature = table.concat(signature_parts, "|")
+		if watch_scroll.signature ~= signature then
+			watch_scroll_reset()
+			watch_scroll.signature = signature
+		end
+
+		local min_width
+		for row = VEKTOR_FACE_CONTENT_FIRST, VEKTOR_FACE_CONTENT_LAST do
+			local width = self.geometry[row].width
+			if not min_width or width < min_width then
+				min_width = width
+			end
+		end
+		local tokens = {}
+		for _, entry in ipairs(entries) do
+			watch_add_entry_tokens(font, tokens, entry, min_width)
+		end
+		if watch_scroll.offset > #tokens then
+			watch_scroll_reset()
+			watch_scroll.signature = signature
+		end
+		local layout, clipped, first_count = watch_layout(
+			font,
+			tokens,
+			watch_scroll.offset,
+			self.geometry,
+			VEKTOR_FACE_CONTENT_FIRST,
+			VEKTOR_FACE_CONTENT_LAST
+		)
+		watch_scroll.can_down = clipped
+		watch_scroll.step = clipped and first_count or 0
+		if watch_scroll.can_down and watch_scroll.step <= 0 then
+			watch_scroll.can_down = false
+		end
+
+		self.lines[1].set_text(watch_ellipsize(font, header_text, self.geometry[1].width))
+		self.roles[1] = header_role
+		for row = VEKTOR_FACE_CONTENT_FIRST, VEKTOR_FACE_CONTENT_LAST do
+			local line = self.lines[row]
+			local entry = layout[row - VEKTOR_FACE_CONTENT_FIRST + 1]
+			if entry then
+				line.set_text(entry.text)
+				self.roles[row] = entry.role
+			else
+				line.set_text("")
+				self.roles[row] = "primary"
+			end
+		end
+		local hint_text = ""
+		local hint_role = "secondary"
+		if delete_mode then
+			hint_text = watch_ellipsize(
+				font,
+				translate("st_fennu_wd_watch_delete_hint"),
+				self.geometry[VEKTOR_FACE_HINT_ROW].width
+			)
+			hint_role = "warn"
+		elseif clipped or #watch_scroll.stack > 0 then
+			hint_text = watch_ellipsize(
+				font,
+				translate("st_fennu_wd_watch_scroll"),
+				self.geometry[VEKTOR_FACE_HINT_ROW].width
+			)
+			hint_role = "secondary"
+		end
+		self.lines[VEKTOR_FACE_HINT_ROW].set_text(hint_text)
+		self.roles[VEKTOR_FACE_HINT_ROW] = hint_role
+	end
+
+	function UIFennuVektorPins:apply_tints()
+		local ctx = self.ctx
+		for index, line in ipairs(self.lines) do
+			line.set_tint(watch_role_tint(ctx, self.roles[index] or "primary"))
+		end
+		self.arcs.update()
+	end
+
+	function UIFennuVektorPins:update_values()
+		local now = time_global()
+		if watch_face_dirty or now >= self.next_refresh then
+			watch_face_dirty = false
+			self.next_refresh = now + UPDATE_INTERVAL
+			self:rebuild()
+		end
+		self:apply_tints()
+	end
+
+	function new_screen(ctx)
+		return UIFennuVektorPins(ctx)
+	end
+end
+
+local function register_vektor_face()
+	if vektor_face_registered or not has_vektor() then
+		return
+	end
+	if not vektor_face_defined then
+		vektor_face_defined = true
+		define_vektor_face()
+	end
+	vektor_face_registered =
+		d_vektor.register_face(VEKTOR_PIN_FACE_ID, VEKTOR_FACE_MODULE, VEKTOR_FACE_THEME)
+end
+
+register_vektor_face()
 
 local function install_promin_hooks()
 	if promin_hooks_installed or not has_wearable_devices() then
@@ -1056,7 +1572,22 @@ function UIFennuCraftingPin:Update(force)
 	end
 	self.timer = now + UPDATE_INTERVAL
 
-	if not pin_state or not pin_visible or is_wd_compatibility_enabled() then
+	if not pin_state then
+		self.panel:Show(false)
+		return
+	end
+
+	if is_wd_compatibility_enabled() then
+		self.panel:Show(false)
+		refresh_highlights()
+		return
+	end
+
+	local requirements = current_requirements()
+	local counts = collect_counts(requirements)
+	rebuild_highlights(requirements, counts)
+
+	if not pin_visible then
 		self.panel:Show(false)
 		return
 	end
@@ -1066,10 +1597,6 @@ function UIFennuCraftingPin:Update(force)
 	self.title:SetText(translate(is_weapon and "st_fennu_pin_repair_title" or "st_fennu_pin_craft_title"))
 	self.result_name:SetText(item_name(pin_state.section))
 	set_icon(pin_state.section, false, self.result_temp, self.result_icon)
-
-	local requirements = current_requirements()
-	local counts = collect_counts(requirements)
-	rebuild_highlights(requirements, counts)
 
 	if is_weapon then
 		if #requirements == 0 then
@@ -1141,12 +1668,12 @@ local function actor_on_update()
 	if hud then
 		hud:Update(false)
 	end
-	if delete_mode and (
-		not is_wd_compatibility_enabled()
-		or not d_promin.is_reading()
-		or d_promin.get_page() ~= PROMIN_PIN_PAGE
-	) then
+	if delete_mode and not is_pins_ui_active() then
 		delete_mode = false
+		refresh_vektor_face()
+	end
+	if watch_scroll.active and not is_vektor_pins_face_shown() then
+		watch_scroll_reset()
 	end
 	if promin_page and promin_page.visible and is_wd_compatibility_enabled()
 		and d_promin.is_reading() then
@@ -1200,44 +1727,59 @@ local function on_key_press(key)
 	end
 end
 
-local function on_promin_before_key_press(key, _, disabled, flags)
-	if not flags
-		or not is_wd_compatibility_enabled()
-		or not d_promin.is_reading
-		or not d_promin.is_reading()
-		or d_promin.get_page() ~= PROMIN_PIN_PAGE then
+local function handle_pin_keys(key)
+	if key == keybinds.promin_previous
+		and modifiers_match(keybinds.promin_previous_modifier) then
+		select_pin(-1)
+		return true
+	elseif key == keybinds.promin_next
+		and modifiers_match(keybinds.promin_next_modifier) then
+		select_pin(1)
+		return true
+	elseif key == keybinds.promin_remove
+		and modifiers_match(keybinds.promin_remove_modifier)
+		and #pin_states > 0 then
+		delete_mode = not delete_mode
+		refresh_promin_page()
+		return true
+	elseif delete_mode
+		and key == keybinds.promin_confirm
+		and modifiers_match(keybinds.promin_confirm_modifier)
+		and #pin_states > 0 then
+		clear_pin(true)
+		return true
+	elseif delete_mode
+		and (
+			(key == keybinds.promin_cancel and modifiers_match(keybinds.promin_cancel_modifier))
+			or key == DIK_keys.DIK_BACK
+		) then
+		delete_mode = false
+		refresh_promin_page()
+		return true
+	end
+	return false
+end
+
+local function on_mouse_wheel(direction, flags)
+	if not flags or not flags.ret_value then
 		return
 	end
+	if scroll_watch_face(direction == 1 and -1 or 1) then
+		flags.ret_value = false
+	end
+end
 
-	if not disabled and flags.ret_value then
-		if key == keybinds.promin_previous
-			and modifiers_match(keybinds.promin_previous_modifier) then
-			select_pin(-1)
+local function on_promin_before_key_press(key, _, disabled, flags)
+	if not flags or disabled or not flags.ret_value then
+		return
+	end
+	local promin_active = is_wd_compatibility_enabled()
+		and d_promin.is_reading
+		and d_promin.is_reading()
+		and d_promin.get_page() == PROMIN_PIN_PAGE
+	if promin_active or is_vektor_pins_face_shown() then
+		if handle_pin_keys(key) then
 			flags.ret_value = false
-			return
-		elseif key == keybinds.promin_next
-			and modifiers_match(keybinds.promin_next_modifier) then
-			select_pin(1)
-			flags.ret_value = false
-			return
-		elseif key == keybinds.promin_remove
-			and modifiers_match(keybinds.promin_remove_modifier)
-			and #pin_states > 0 then
-			if delete_mode then
-				clear_pin()
-			else
-				delete_mode = true
-				refresh_promin_page()
-			end
-			flags.ret_value = false
-			return
-		elseif delete_mode
-			and key == keybinds.promin_cancel
-			and modifiers_match(keybinds.promin_cancel_modifier) then
-			delete_mode = false
-			refresh_promin_page()
-			flags.ret_value = false
-			return
 		end
 	end
 end
@@ -1286,8 +1828,10 @@ function on_game_start()
 	RegisterScriptCallback("load_state", load_state)
 	RegisterScriptCallback("on_key_press", on_key_press)
 	RegisterScriptCallback("on_before_key_press", on_promin_before_key_press)
+	RegisterScriptCallback("on_mouse_wheel", on_mouse_wheel)
 	RegisterScriptCallback("on_option_change", on_option_change)
 	install_promin_hooks()
+	register_vektor_face()
 
 	if rax_persistent_highlight and rax_persistent_highlight.register then
 		rax_persistent_highlight.register("fennu_crafting_pin", persistent_highlight)

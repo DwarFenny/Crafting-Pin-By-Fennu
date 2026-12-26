@@ -12,8 +12,8 @@
 	<string id="st_fennu_wd_tab_title"><text>CRAFTING TAB</text></string>
 	<string id="st_fennu_wd_empty"><text>Нет закрепленных предметов. Закрепите предмет или рецепт своей клавишей.</text></string>
 	<string id="st_fennu_wd_hidden"><text>Список скрыт. Закройте Promin, чтобы использовать клавишу показа.</text></string>
-	<string id="st_fennu_wd_promin_hint"><text>Колесо мыши или настроенные клавиши переключают закрепления; клавиша удаления включает или подтверждает удаление.</text></string>
-	<string id="st_fennu_wd_delete_hint"><text>УДАЛЕНИЕ: настроенные клавиши выбирают, подтверждают удаление или отменяют его.</text></string>
+	<string id="st_fennu_wd_promin_hint"><text>Колесо мыши или настроенные клавиши переключают закрепления; клавиша удаления включает режим удаления.</text></string>
+	<string id="st_fennu_wd_delete_hint"><text>УДАЛЕНИЕ: колесо/клавиши выбирают; клавиша подтверждения удаляет; клавиша режима или Backspace выходят.</text></string>
 	<string id="st_fennu_wd_visible"><text>ВИДНО ЗАКРЕПЛЕНИЙ: %d/%d</text></string>
 	<string id="st_fennu_wd_more"><text>... ЕЩЕ НЕ ПОКАЗАНО КОМПОНЕНТОВ: %d</text></string>
 	<string id="st_fennu_pin_limit"><text>Достигнут лимит закреплений для Wearable Devices.</text></string>
@@ -27,9 +27,6 @@
 	<string id="ui_mcm_fennu_crafting_pin_x"><text>Позиция HUD по горизонтали</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_y"><text>Позиция HUD по вертикали</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_family"><text>Семейство шрифта</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_letterica"><text>Letterica</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_system"><text>System</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_font_family_lst_graffiti"><text>Graffiti</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_font_size"><text>Размер шрифта</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_background_opacity"><text>Прозрачность фона HUD</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_pin_key"><text>Клавиша закрепления/открепления рецепта или предмета</text></string>
@@ -44,8 +41,17 @@
 	<string id="ui_mcm_fennu_crafting_pin_promin_previous_modifier"><text>Модификатор выбора предыдущего закрепления</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_key"><text>Клавиша выбора следующего закрепления</text></string>
 	<string id="ui_mcm_fennu_crafting_pin_promin_next_modifier"><text>Модификатор выбора следующего закрепления</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Клавиша включения/подтверждения удаления</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Модификатор включения/подтверждения удаления</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Клавиша отмены удаления</text></string>
-	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Модификатор отмены удаления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_key"><text>Клавиша переключения режима удаления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_remove_modifier"><text>Модификатор переключения режима удаления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_key"><text>Клавиша удаления выбранного закрепления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_confirm_modifier"><text>Модификатор удаления выбранного закрепления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_key"><text>Клавиша выхода из режима удаления</text></string>
+	<string id="ui_mcm_fennu_crafting_pin_promin_cancel_modifier"><text>Модификатор выхода из режима удаления</text></string>
+	<string id="st_fennu_wd_watch_craft"><text>КРАФТ</text></string>
+	<string id="st_fennu_wd_watch_repair"><text>РЕМОНТ</text></string>
+	<string id="st_fennu_wd_watch_delete"><text>УДЛ</text></string>
+	<string id="st_fennu_wd_watch_empty"><text>НЕТ ЗАКРЕПОК</text></string>
+	<string id="st_fennu_wd_watch_hidden"><text>СКРЫТО</text></string>
+	<string id="st_fennu_wd_watch_scroll"><text>ПРОКРУТКА</text></string>
+	<string id="st_fennu_wd_watch_delete_hint"><text>ENTER: УДЛ</text></string>
 </string_table>
