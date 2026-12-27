@@ -1170,7 +1170,16 @@ local function define_vektor_face()
 		local xml = CScriptXmlInit()
 		xml:ParseFile("fennu_vektor_pins.xml")
 		xml:InitWindow("fennu_vektor_pins", 0, self)
-		self.arcs = wd_face_arcs.new(self, ctx, xml, "fennu_vektor_pins:face")
+		-- Wearable Devices v10 uses wd_face_arcs.new(screen, ctx); the Beta
+		-- build uses wd_face_arcs.new(screen, ctx, dial_xml, dial_node,
+		-- background_name). Keep both supported without changing WD files.
+		local arcs_new_info = debug.getinfo(wd_face_arcs.new, "u")
+		local arcs_new_argc = (type(arcs_new_info) == "table" and tonumber(arcs_new_info.nparams)) or 0
+		if arcs_new_argc >= 5 then
+			self.arcs = wd_face_arcs.new(self, ctx, xml, "fennu_vektor_pins:face", "health")
+		else
+			self.arcs = wd_face_arcs.new(self, ctx)
+		end
 		local font = wd_fonts.get_font(VEKTOR_FACE_FONT)
 		self.font = font
 		self.geometry = watch_row_geometry(VEKTOR_FACE_ROWS)
