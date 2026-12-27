@@ -973,6 +973,7 @@ end
 local vektor_face_defined = false
 local vektor_face_registered = false
 local vektor_host_hooked = false
+local vektor_host_patched = false
 
 local function watch_item_name(section)
 	return wd_text.strip_colors(item_name(section) or "")
@@ -1441,13 +1442,14 @@ local function register_vektor_face()
 		define_vektor_face()
 	end
 	install_vektor_host_hook()
-	if not has_vektor() then
-		return
+	if has_vektor() then
+		add_vektor_face_to_wd(wd_faces, d_vektor_config)
+		if type(d_vektor.register_face) == "function" then
+			d_vektor.register_face(VEKTOR_PIN_FACE_ID, VEKTOR_FACE_MODULE, VEKTOR_FACE_THEME)
+		end
 	end
-	if type(d_vektor.register_face) == "function" then
-		d_vektor.register_face(VEKTOR_PIN_FACE_ID, VEKTOR_FACE_MODULE, VEKTOR_FACE_THEME)
-	end
-	vektor_face_registered = wd_faces.is_offered(d_vektor_config, VEKTOR_PIN_FACE_ID) == true
+	vektor_face_registered = has_vektor()
+		and wd_faces.is_offered(d_vektor_config, VEKTOR_PIN_FACE_ID) == true
 		and wd_faces.MODULES[VEKTOR_PIN_FACE_ID] == VEKTOR_FACE_MODULE
 end
 
@@ -1896,6 +1898,152 @@ local function on_option_change()
 	end
 end
 
+local function patch_vektor_host()
+	if vektor_host_patched then
+		return
+	end
+	if not has_vektor() then
+		return
+	end
+	register_vektor_face()
+	local host = d_vektor.get_host()
+	if type(host) ~= "table" or type(host.get_screen_ui) ~= "function" then
+		return
+	end
+
+	local screens_tbl
+	local screen_uis_tbl
+	for _, fn in ipairs({
+		host.get_screen_ui,
+		host.apply_face,
+		host.update,
+		host.apply_brightness,
+		host.close,
+		host.sync,
+	}) do
+		if type(fn) == "function" then
+			local index = 1
+			while true do
+				local name, value = debug.getupvalue(fn, index)
+				if not name then
+					break
+				end
+				if name == "screens" and type(value) == "table" then
+					screens_tbl = value
+				end
+				if name == "screen_uis" and type(value) == "table" then
+					screen_uis_tbl = value
+				end
+				index = index + 1
+			end
+		end
+	end
+
+	if type(screens_tbl) ~= "table" or type(screen_uis_tbl) ~= "table" then
+		printf("![fennu] Vektor host patch: screens/screen_uis upvalues not found")
+		return
+	end
+	if screens_tbl[VEKTOR_PIN_FACE_ID] ~= nil then
+		vektor_host_patched = true
+		return
+	end
+
+	local face_module = wd_faces.get_module(VEKTOR_PIN_FACE_ID)
+	if type(face_module) ~= "table" or type(face_module.new_screen) ~= "function" then
+		printf("![fennu] Vektor host patch: face module is not ready")
+		return
+	end
+
+	local face = face_module.FACE
+	local fit = wd_face_host.new_fit(face, d_vektor_config.SCREEN)
+	local tinter = wd_face_tones.new_tinter(function()
+		return d_vektor_config.transforms.brightness
+	end)
+
+	local function fit_text(fit_object, cfg)
+		local row = cfg.row
+		cfg.x, cfg.y = fit_object.get_point(row[1], row[2])
+		cfg.width, cfg.height = row[3] * fit_object.scale, row[4] * fit_object.scale
+		if cfg.line_pitch then
+			cfg.line_pitch = cfg.line_pitch * fit_object.scale
+		end
+		return cfg
+	end
+
+	local scratch_pos = vector2()
+	local scratch_size = vector2()
+	local function fit_windows(fit_object, windows)
+		for _, window in ipairs(windows or {}) do
+			local position = window:GetWndPos()
+			window:SetWndPos(scratch_pos:set(fit_object.get_point(position.x, position.y)))
+			window:SetWndSize(scratch_size:set(window:GetWidth() * fit_object.scale, window:GetHeight() * fit_object.scale))
+		end
+	end
+
+	local ctx = {
+		shader = d_vektor_config.SCREEN.shader,
+		arc_shader = d_vektor_config.SCREEN.arc_shader,
+		body_shader = d_vektor_config.SCREEN.body_shader,
+		get_brightness = function()
+			return d_vektor_config.transforms.brightness
+		end,
+		get_tint = tinter.get_tint,
+		get_fill = tinter.get_fill,
+		get_body = tinter.get_body,
+		get_target_distance = function()
+			return nil
+		end,
+		get_target_title = function()
+			return nil
+		end,
+		get_time = function()
+			return wd_clock.get_time(d_vektor_config.transforms)
+		end,
+		format_date = function(pattern)
+			return wd_clock.format_date(d_vektor_config.transforms, pattern)
+		end,
+		fit = function(windows)
+			fit_windows(fit, windows)
+		end,
+		new_text_line = function(cfg)
+			return wd_text.new_line(fit_text(fit, cfg))
+		end,
+		new_text_block = function(cfg)
+			return wd_text.new_block(fit_text(fit, cfg))
+		end,
+	}
+
+	local hud = wd_screen.new_hud({
+		name = "UIFaceHost_vektor_" .. VEKTOR_FACE_MODULE,
+		create = function()
+			return face_module.new_screen(ctx)
+		end,
+		get_brightness = function()
+			return d_vektor_config.transforms.brightness
+		end,
+	})
+
+	screens_tbl[VEKTOR_PIN_FACE_ID] = hud
+
+	local ui_name = "show_vektor_" .. VEKTOR_FACE_MODULE .. "_screen"
+	local function show_face()
+		local screen = hud.show()
+		if type(screen) == "userdata" and type(screen.update_values) == "function" then
+			screen:update_values()
+		end
+		return screen
+	end
+	if type(_G.wd_face_host) == "table" then
+		_G.wd_face_host[ui_name] = show_face
+	end
+	screen_uis_tbl[VEKTOR_PIN_FACE_ID] = "wd_face_host." .. ui_name
+
+	vektor_host_patched = true
+	vektor_face_registered = has_vektor()
+		and wd_faces.is_offered(d_vektor_config, VEKTOR_PIN_FACE_ID) == true
+		and wd_faces.MODULES[VEKTOR_PIN_FACE_ID] == VEKTOR_FACE_MODULE
+end
+
 function on_game_start()
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
 	RegisterScriptCallback("actor_on_update", actor_on_update)
@@ -1908,6 +2056,7 @@ function on_game_start()
 	RegisterScriptCallback("on_option_change", on_option_change)
 	install_promin_hooks()
 	register_vektor_face()
+	patch_vektor_host()
 
 	if rax_persistent_highlight and rax_persistent_highlight.register then
 		rax_persistent_highlight.register("fennu_crafting_pin", persistent_highlight)
