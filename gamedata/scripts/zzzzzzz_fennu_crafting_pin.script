@@ -1913,8 +1913,10 @@ local function patch_vektor_host()
 
 	local screens_tbl
 	local screen_uis_tbl
+	local set_screen_face_id
 	for _, fn in ipairs({
 		host.get_screen_ui,
+		host.refresh_face,
 		host.apply_face,
 		host.update,
 		host.apply_brightness,
@@ -1934,6 +1936,11 @@ local function patch_vektor_host()
 				if name == "screen_uis" and type(value) == "table" then
 					screen_uis_tbl = value
 				end
+				if name == "screen_face_id" and not set_screen_face_id then
+					set_screen_face_id = function(face_id)
+						debug.setupvalue(fn, index, face_id)
+					end
+				end
 				index = index + 1
 			end
 		end
@@ -1942,6 +1949,9 @@ local function patch_vektor_host()
 	if type(screens_tbl) ~= "table" or type(screen_uis_tbl) ~= "table" then
 		printf("![fennu] Vektor host patch: screens/screen_uis upvalues not found")
 		return
+	end
+	if not set_screen_face_id then
+		printf("![fennu] Vektor host patch: screen_face_id upvalue not found")
 	end
 	if screens_tbl[VEKTOR_PIN_FACE_ID] ~= nil then
 		vektor_host_patched = true
@@ -2028,6 +2038,9 @@ local function patch_vektor_host()
 	local ui_name = "show_vektor_" .. VEKTOR_FACE_MODULE .. "_screen"
 	local function show_face()
 		local screen = hud.show()
+		if set_screen_face_id and wd_faces.get_face_id(d_vektor_config) == VEKTOR_PIN_FACE_ID then
+			set_screen_face_id(VEKTOR_PIN_FACE_ID)
+		end
 		if type(screen) == "userdata" and type(screen.update_values) == "function" then
 			screen:update_values()
 		end
