@@ -2010,6 +2010,7 @@ local function patch_vektor_host()
 			return d_vektor_config.transforms.brightness
 		end,
 		get_tint = tinter.get_tint,
+		get_arc = tinter.get_arc,
 		get_fill = tinter.get_fill,
 		get_body = tinter.get_body,
 		get_target_distance = function()
