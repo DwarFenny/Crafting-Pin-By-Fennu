@@ -1198,6 +1198,7 @@ local function define_vektor_face()
 			self.roles[index] = "primary"
 		end
 		self.tinted = {}
+		self.dimmed = {}
 		self.next_refresh = 0
 	end
 
