@@ -985,7 +985,7 @@ local function watch_role_tint(ctx, role)
 	elseif role == "crit" then
 		return ctx.get_tint("crit")
 	elseif role == "secondary" then
-		return ctx.get_tint("ok", wd_face_tones.PALETTE.secondary)
+		return ctx.get_tint("ok", wd_face_tones.LINE)
 	end
 	return ctx.get_tint("ok")
 end
