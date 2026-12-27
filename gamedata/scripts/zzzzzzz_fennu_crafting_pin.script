@@ -1937,8 +1937,10 @@ local function patch_vektor_host()
 					screen_uis_tbl = value
 				end
 				if name == "screen_face_id" and not set_screen_face_id then
+					local target_fn = fn
+					local target_index = index
 					set_screen_face_id = function(face_id)
-						debug.setupvalue(fn, index, face_id)
+						debug.setupvalue(target_fn, target_index, face_id)
 					end
 				end
 				index = index + 1
