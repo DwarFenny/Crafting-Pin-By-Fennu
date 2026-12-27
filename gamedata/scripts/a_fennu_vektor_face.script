@@ -1,0 +1,8 @@
+-- This script must run before Wearable Devices creates the Vektor host.
+-- It forces the WD modules and Crafting Pin to load first, so that
+-- zzzzzzz_fennu_crafting_pin can wrap wd_face_host.new and register face 5.
+function on_game_start()
+	local _wd_face_host = wd_face_host
+	local _wd_faces = wd_faces
+	local _crafting_pin = zzzzzzz_fennu_crafting_pin
+end
